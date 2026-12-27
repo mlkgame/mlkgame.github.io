@@ -1,5 +1,6 @@
 import { Container, Sprite, Text, type Texture } from 'pixi.js';
-import { aura, rays, sweep } from '../../engine/textures';
+import { aura, sweep } from '../../engine/textures';
+import { GOLD, lettering, sharedRays } from './banner';
 import { HOUSE_WIDTH } from './config';
 
 /** Seconds from one glint to the next, and how long one takes to cross the house. */
@@ -15,13 +16,6 @@ const drawn = (name: string, draw: () => Texture) => {
   drawings.set(name, texture);
   return texture;
 };
-
-const gold = (fontSize: number) => ({
-  fontFamily: 'Bungee',
-  fontSize,
-  fill: '#ffd83d',
-  stroke: { color: '#7a1204', width: Math.round(fontSize / 5), join: 'round' as const },
-});
 
 /** What sets the golden house apart: turning rays behind it, a glint across it and the sign. */
 export class GoldenLight {
@@ -39,7 +33,7 @@ export class GoldenLight {
   constructor(texture: Texture, height: number, spot: Texture) {
     this.halo = new Sprite({ texture: spot, anchor: 0.5, y: -height * 0.52, tint: 0xffc23a, blendMode: 'add' });
     this.halo.scale.set(6.4, 5);
-    this.rays = new Sprite({ texture: drawn('rays', rays), anchor: 0.5, y: -height * 0.52, scale: 2.3, tint: 0xffd257, blendMode: 'add' });
+    this.rays = new Sprite({ texture: sharedRays(), anchor: 0.5, y: -height * 0.52, scale: 2.3, tint: 0xffd257, blendMode: 'add' });
     // A golden rim that follows the outline of the house.
     this.aura = new Sprite({ texture: drawn('aura', () => aura(texture.source.resource as ImageBitmap, HOUSE_WIDTH, height, RIM)), anchor: 0.5, y: -height / 2 });
     this.aura.setSize(HOUSE_WIDTH + RIM * 2, height + RIM * 2);
@@ -56,7 +50,7 @@ export class GoldenLight {
     this.over.addChild(shape, this.glint);
     this.glint.mask = shape;
 
-    this.sign = this.over.addChild(new Text({ text: 'x2', anchor: 0.5, resolution: 2, x: 205, y: -height + 26, rotation: 0.16, style: gold(74) }));
+    this.sign = this.over.addChild(new Text({ text: 'x2', anchor: 0.5, resolution: 2, x: 205, y: -height + 26, rotation: 0.16, style: lettering(74, GOLD) }));
   }
 
   /** On the tower it goes on shining, only softer, and the sign has done its work. */
@@ -82,24 +76,5 @@ export class GoldenLight {
     this.warmth.alpha = (this.landed ? 0.08 : 0.16) + 0.14 * pulse;
     this.sign.scale.set(still ? 1 : 1 + 0.09 * Math.sin(time * 5));
     return !still && Math.floor(time / EVERY) > before;
-  }
-}
-
-/** The big announcement when a golden house has landed. */
-export class BonusBanner extends Container {
-  readonly light: Sprite;
-  readonly words = new Container();
-
-  constructor(spot: Texture) {
-    super();
-    this.light = new Sprite({ texture: drawn('rays', rays), anchor: 0.5, scale: 3.8, tint: 0xffcf4a, blendMode: 'add' });
-    const shade = new Sprite({ texture: spot, anchor: 0.5, tint: 0x2a0800, alpha: 0.75 });
-    shade.scale.set(5.6, 3.4);
-    this.words.addChild(
-      new Text({ text: 'GOLDEN HOUSE', anchor: 0.5, resolution: 2, y: -92, style: { ...gold(44), fill: '#fff6d8' } }),
-      new Text({ text: 'x2', anchor: 0.5, resolution: 2, y: 22, style: gold(170) }),
-    );
-    this.addChild(shade, this.light, this.words);
-    this.visible = false;
   }
 }

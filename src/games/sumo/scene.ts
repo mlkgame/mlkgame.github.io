@@ -3,8 +3,9 @@ import { Application, Assets, Container, Graphics, Sprite, Text, type Texture } 
 import { Particles } from '../../engine/particles';
 import type { Drop } from '../../engine/round';
 import { leaf, shard, softSpot, twinkle, verticalFade } from '../../engine/textures';
+import { Banner, GOLD, GREEN, RED } from './banner';
 import { HOUSE, LAYERS, nextHouse, OVERLAP, SCENE } from './config';
-import { BonusBanner, GoldenLight } from './golden';
+import { GoldenLight } from './golden';
 import { type Hanging, PaintedHouse } from './house';
 import { Panda } from './panda';
 import { Sky, type View } from './sky';
@@ -18,6 +19,12 @@ const HOUSE_HEIGHT = 290;
 const HEADROOM = 95;
 /** From the landing spot to the top of the view. */
 const ABOVE = HANG + HOUSE_HEIGHT + HEADROOM;
+/** Announcements stand this far below the landing spot. */
+const SIGN = 60;
+/** Colours of the sparks. */
+const GOLDEN = [0xffd45a, 0xfff2c0, 0xff8a3a];
+const GREENS = [0x6dff5a, 0xe6ffd0, 0x1fd65a];
+const REDS = [0xff5a3a, 0xffd0b0, 0xe01a1a];
 /** From the crane's pivot to the floor of the house it carries. */
 const CABLE = 700;
 /** The hook, from the crane's pivot. The house rocks around it. */
@@ -91,6 +98,8 @@ export class SumoScene {
 
   /** Called now and then with the strength of the blizzard and of space, from 0 to 1. */
   onWeather?: (storm: number, space: number) => void;
+  /** A big announcement appears or is gone. */
+  onSign?: (shown: boolean) => void;
 
   /** Everything painted: moves with the camera. Units are scene.png pixels. */
   private world = new Container();
@@ -121,7 +130,9 @@ export class SumoScene {
   private painted: Floor[] = [];
   private lastArt = '';
   private sky!: Sky;
-  private banner!: BonusBanner;
+  private bonus!: Banner;
+  private prize!: Banner;
+  private fallen!: Banner;
   private star!: Texture;
   private weatherIn = 0;
   /** Tower height in floors, eased so that a new floor does not jolt the sway. */
@@ -269,11 +280,14 @@ export class SumoScene {
     this.tagX.text = 'x';
     this.tagX.y = -9;
     this.tag.visible = false;
-    this.banner = new BonusBanner(this.spot);
-    this.world.addChild(this.back, this.crane, this.tower, this.sky.veil, this.front, this.tag, this.banner);
+    this.bonus = new Banner(this.spot, GOLD, 'GOLDEN HOUSE', 'x2');
+    this.prize = new Banner(this.spot, GREEN, 'YOU WON', '', 140);
+    this.fallen = new Banner(this.spot, RED, 'THE TOWER', 'FELL');
+    for (const banner of [this.bonus, this.prize, this.fallen]) banner.onShown = (shown) => this.onSign?.(shown);
+    this.world.addChild(this.back, this.crane, this.tower, this.sky.veil, this.front, this.tag, this.bonus);
     this.flash.rect(0, 0, 1, 1).fill(0xffffff);
     this.flash.alpha = 0;
-    this.app.stage.addChild(this.world, this.flash);
+    this.app.stage.addChild(this.world, this.flash, this.prize, this.fallen);
   }
 
   /** The painted yard and the wet pavement below it. */
@@ -346,6 +360,10 @@ export class SumoScene {
     this.viewScale = (height - this.controls()) / span;
     this.world.scale.set(this.viewScale);
     this.flash.scale.set(width, height);
+    for (const banner of [this.prize, this.fallen]) {
+      banner.scale.set(this.viewScale);
+      banner.position.set(width / 2, (ABOVE + SIGN) * this.viewScale);
+    }
     gsap.killTweensOf(this.camera, 'y');
     this.camera.y = this.cameraFor(this.next);
   }
@@ -582,6 +600,8 @@ export class SumoScene {
 
   /** Plays one drop: the crane lets go, and the house lands or brings the tower down. */
   async drop({ step, landed, goldenNext }: Drop) {
+    this.prize.hide();
+    this.fallen.hide();
     await Promise.all([this.lookUp(), this.loaded]);
 
     // The house leaves the crane and falls in world space, behind the floor it lands on.
@@ -685,7 +705,7 @@ export class SumoScene {
     falling.forEach((h) => this.tower.addChild(h));
     this.reload(step, 0.5);
     this.debris(SCENE.centerX + side * 130, SCENE.towerY + top);
-    this.flare(0xff2412, 0.72);
+    this.verdict(this.fallen, 0xff2412, 0.72, REDS);
     this.impact(SCENE.centerX + side * 120, SCENE.towerY + top, 2.2);
 
     // A beat of slow motion on the hit, then everything goes.
@@ -746,44 +766,47 @@ export class SumoScene {
 
   /** A golden house has landed: everything lights up, and x2 fills the view. */
   async showBonus(step: number) {
-    const { banner, still } = this;
     this.onSound?.('bonus', step);
     this.tag.visible = false;
-    const y = this.floorY(step + 1) + 60;
-    banner.position.set(SCENE.centerX, y);
-    banner.visible = true;
-    banner.alpha = 1;
-    banner.words.scale.set(1);
-    if (still) {
-      // Nothing moves, but the sign has to be there long enough to read.
-      await new Promise((done) => setTimeout(done, 1100));
-      banner.visible = false;
-      return;
+    const y = this.floorY(step + 1) + SIGN;
+    this.bonus.position.set(SCENE.centerX, y);
+    if (!this.still) {
+      this.wrestler.cheer();
+      this.panda.cheer();
+      gsap.fromTo(this.camera, { shake: 10 }, { shake: 0, duration: 0.6, overwrite: 'auto' });
     }
-    this.wrestler.cheer();
-    this.panda.cheer();
     this.flare(0xffd257);
-    gsap.fromTo(this.camera, { shake: 10 }, { shake: 0, duration: 0.6, overwrite: 'auto' });
+    this.fireworks(GOLDEN, () => y);
+    await this.bonus.play(this.still, this.view.width - 40, this.still ? 1.1 : 1.7);
+  }
+
+  /** The end of a round in the same style: green with the prize, or red. It stays in place while the view moves down. */
+  private verdict(banner: Banner, tint: number, alpha: number, sparks: number[]) {
+    this.tag.visible = false;
+    this.flare(tint, alpha);
+    this.fireworks(sparks, () => this.view.top + ABOVE + SIGN);
+    void banner.play(this.still, this.view.width - 40, 2.3);
+  }
+
+  /** Three bursts around a sign: in the middle, on the left and on the right. */
+  private fireworks(tints: number[], height: () => number) {
+    if (this.still) return;
     for (const [delay, side] of [[0, 0], [0.28, -1], [0.5, 1]] as const) {
       gsap.delayedCall(delay, () => {
-        this.burst(SCENE.centerX + side * 230, y - Math.abs(side) * 90, 60, 820);
+        const y = height();
+        this.burst(SCENE.centerX + side * 230, y - Math.abs(side) * 90, 60, 820, tints);
         this.twinkle(SCENE.centerX + side * 160, y, 12);
       });
     }
-    await gsap.timeline()
-      .fromTo(banner.light, { rotation: -0.3, alpha: 0 }, { rotation: 0.6, alpha: 0.85, duration: 1.7, ease: 'power1.out' }, 0)
-      .fromTo(banner.words.scale, { x: 2.6, y: 2.6 }, { x: 1, y: 1, duration: 0.42, ease: 'back.out(2.2)' }, 0)
-      .to(banner.words.scale, { x: 1.12, y: 1.12, duration: 0.2, ease: 'sine.inOut', repeat: 3, yoyo: true }, 0.5)
-      .to(banner, { alpha: 0, duration: 0.25 }, 1.45);
-    banner.visible = false;
   }
 
   /** The prize: fireworks at the top while the houses go one by one, before the camera moves down. */
-  async celebrate(step: number) {
+  async celebrate(step: number, prize: string) {
     this.won = true;
-    this.flare(0x3dff62);
+    this.prize.write(prize);
+    this.verdict(this.prize, 0x3dff62, 0.6, GREENS);
     await this.lookUp();
-    this.burst(SCENE.centerX, this.floorY(step) - 150, 90, 760);
+    this.burst(SCENE.centerX, this.floorY(step) - 150, 90, 760, GREENS);
     const show = gsap.timeline({ delay: 0.3 });
     // Only the top of the tower is in view; the rest goes with the last house seen.
     const seen = Math.ceil(this.app.screen.height / this.viewScale / SCENE.floor);
@@ -795,7 +818,7 @@ export class SumoScene {
         .call(() => {
           this.houses.splice(this.houses.indexOf(floor), 1);
           if (i >= seen || this.still) return;
-          this.burst(SCENE.centerX + view.x, SCENE.towerY + y - 130, 26, 420);
+          this.burst(SCENE.centerX + view.x, SCENE.towerY + y - 130, 26, 420, GREENS);
           this.onSound?.('pop', i + 1);
         }, undefined, at)
         .to(view.scale, { x: 1.08, y: 1.08, duration: 0.08 }, at)
@@ -806,14 +829,14 @@ export class SumoScene {
     await show;
   }
 
-  private burst(x: number, y: number, count: number, speed: number) {
+  private burst(x: number, y: number, count: number, speed: number, tints: number[]) {
     if (this.still) return;
     for (let i = 0; i < count; i++) {
       const a = rand(0, Math.PI * 2);
       const v = rand(speed * 0.2, speed);
       this.front.spawn(this.spot, {
         x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 200, gravity: 620, drag: 0.8, life: rand(0.8, 1.7),
-        scale: rand(0.12, 0.3), endScale: 0.03, tint: [0xffd45a, 0xfff2c0, 0xff8a3a][i % 3]!, blend: 'add',
+        scale: rand(0.12, 0.3), endScale: 0.03, tint: tints[i % tints.length]!, blend: 'add',
       });
     }
   }

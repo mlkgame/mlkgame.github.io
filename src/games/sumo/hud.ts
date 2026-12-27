@@ -45,7 +45,7 @@ export class Hud {
   constructor(private round: CrashRound, actions: Actions, still: boolean, sound: boolean) {
     this.root.innerHTML = `
       <div class="top">
-        <img class="game-logo" src="${logo}" width="115" height="65" alt="Sumo Stack" />
+        <img class="game-logo" src="${logo}" width="128" height="64" alt="Sumo Stack" />
         <div class="feed" aria-hidden="true">
           <span class="online"><i class="pulse"></i>On-line: <span data-online>32,498</span></span>
           <span class="feed-title">Live wins:</span>
@@ -195,6 +195,11 @@ export class Hud {
     }
   }
 
+  /** On narrow screens the ladder leaves while a big announcement is up. */
+  giveWay(on: boolean) {
+    this.root.classList.toggle('sign-up', on);
+  }
+
   /** Darkens the picture behind the top row, from 0 to 1: the blizzard blows in bright clouds. */
   shade(amount: number) {
     this.root.style.setProperty('--shade', amount.toFixed(2));
@@ -221,13 +226,6 @@ export class Hud {
     if (!idle) this.showLevels(false);
     this.each('[data-pick]', (b) => b.setAttribute('aria-pressed', String(DIFFICULTIES[Number(b.dataset['pick'])] === round.difficulty)));
     this.renderLadder();
-  }
-
-  announce(payout: number) {
-    const toast = this.el('[data-toast]');
-    toast.textContent = payout > 0 ? `You won $${money(payout)}` : 'The tower fell';
-    toast.className = `toast show ${payout > 0 ? 'win' : 'lose'}`;
-    setTimeout(() => toast.classList.remove('show'), 1900);
   }
 
   /** Height the controls take at the bottom. On phones GO stands in front of the wrestler, so it counts too. */

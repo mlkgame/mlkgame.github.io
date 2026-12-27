@@ -101,7 +101,8 @@
 }
 
 .game-logo {
-  margin-top: 4px;
+  /* The picture has empty space at the sides. */
+  margin: 4px -1px 0 -12px;
 }
 
 .feed {
@@ -240,6 +241,7 @@
   top: calc(50% + 0.5px);
   height: 289px;
   translate: 0 -50%;
+  transition: opacity 0.2s;
 }
 
 .rail {
@@ -643,10 +645,6 @@
   opacity: 1;
 }
 
-.win {
-  color: var(--go);
-}
-
 .lose {
   color: #ff7a7c;
 }
@@ -733,6 +731,10 @@
 }
 
 @media (max-width: 860px) {
+  .sign-up .ladder {
+    opacity: 0;
+  }
+
   .wrap.game {
     width: calc(100% - 24px);
   }
@@ -757,7 +759,8 @@
   }
 
   .game-logo {
-    width: 88px;
+    width: 108px;
+    margin-right: -8px;
     height: auto;
   }
 

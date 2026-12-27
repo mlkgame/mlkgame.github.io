@@ -2,6 +2,7 @@ import '../../site/style.css';
 import './game.css';
 import { mountHeader } from '../../site/header';
 import { secureRandom } from '../../engine/math';
+import { money } from '../../engine/money';
 import { CrashRound } from '../../engine/round';
 import { Sound } from '../../engine/sound';
 import { BET, BONUS, DIFFICULTIES, START_BALANCE } from './config';
@@ -14,6 +15,7 @@ mountHeader('../../');
 const round = new CrashRound(START_BALANCE, BET.start, DIFFICULTIES[1]!, secureRandom, BONUS);
 const scene = new SumoScene();
 const sound = new Sound<SoundName>(new Worker(new URL('./sounds.worker.ts', import.meta.url), { type: 'module' }), { yard: 0.22, storm: 0 });
+scene.onSign = (shown) => hud.giveWay(shown);
 scene.onWeather = (storm, space) => {
   sound.surround({ yard: 0.22 * (1 - storm) * (1 - space), storm: 0.34 * storm });
   hud.shade(storm);
@@ -79,10 +81,11 @@ async function cashOut() {
 
 async function end(step: number, payout: number) {
   hud.render();
-  hud.announce(payout);
+  // The scene shows the outcome in big letters; this is for screen readers.
+  hud.tell(payout > 0 ? `You won $${money(payout)}` : 'The tower fell');
   if (payout > 0) {
     sound.play('win', { echo: 0.3 });
-    await Promise.all([scene.celebrate(step), pause(1300)]);
+    await Promise.all([scene.celebrate(step, `$${money(payout)}`), pause(1300)]);
   }
   hud.climb(0);
   await scene.reset();
