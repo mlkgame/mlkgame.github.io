@@ -97,43 +97,103 @@
   display: flex;
   flex: 1;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
-  height: 17px;
-  margin-top: 4px;
-  font-size: 10px;
+  height: 25px;
+  margin: 4px 0 0 5px;
+  font-size: 8px;
   white-space: nowrap;
 }
 
 .online {
   display: flex;
   align-items: center;
-  gap: 5px;
-  height: 17px;
-  padding: 0 8px;
-  border-radius: 34px;
-  background: var(--go);
-  color: #000;
+  gap: 4px;
+  color: var(--go);
   font-weight: 500;
+}
+
+.online span {
+  color: #fff;
+  font-weight: 400;
   font-variant-numeric: tabular-nums;
+}
+
+.pulse {
+  position: relative;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--go);
+  animation: blink 1.4s ease-in-out infinite;
+}
+
+/* The ring that runs out from the dot. */
+.pulse::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--go);
+  animation: ping 1.4s ease-out infinite;
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@keyframes ping {
+  from {
+    opacity: 0.7;
+  }
+  70%,
+  to {
+    scale: 3.2;
+    opacity: 0;
+  }
+}
+
+.feed-title {
+  padding-left: 8px;
+  border-left: 1px solid #ffffff4d;
+  line-height: 18px;
 }
 
 .wins {
   flex: 1;
   overflow: hidden;
-  mask: linear-gradient(90deg, #000 calc(100% - 107px), #0000);
 }
 
 .track {
+  position: relative;
   display: flex;
+  gap: 8px;
   width: max-content;
 }
 
 .won {
   display: flex;
   align-items: center;
-  gap: 5px;
-  padding-right: 8px;
+  gap: 4px;
+  height: 25px;
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #ffffff26;
+  backdrop-filter: blur(10px);
+  font-size: 10px;
+  transition: opacity 0.65s, visibility 0.65s;
+}
+
+.leaving {
+  opacity: 0.4;
+}
+
+.gone {
+  visibility: hidden;
+  opacity: 0;
 }
 
 .won strong {

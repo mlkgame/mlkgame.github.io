@@ -4,7 +4,6 @@ import { RTP, ladder } from '../../engine/math';
 import type { CrashRound } from '../../engine/round';
 import chevron from '../../site/icons/chevron-down.svg';
 import down from '../../site/icons/ladder-down.svg';
-import dot from '../../site/icons/dot.svg';
 import expand from '../../site/icons/expand.svg';
 import gear from '../../site/icons/gear.svg';
 import knob from '../../site/icons/ladder-knob.svg';
@@ -48,8 +47,8 @@ export class Hud {
       <div class="top">
         <img class="game-logo" src="${logo}" width="115" height="65" alt="Sumo Stack" />
         <div class="feed" aria-hidden="true">
-          <span class="online"><img src="${dot}" width="4" height="4" alt="" />On-line: <span data-online>32,498</span></span>
-          <span>Live wins:</span>
+          <span class="online"><i class="pulse"></i>On-line: <span data-online>32,498</span></span>
+          <span class="feed-title">Live wins:</span>
           <div class="wins"><div class="track" data-wins></div></div>
         </div>
         <button class="square" data-full aria-label="Full screen"><img class="flip" src="${expand}" width="20" height="20" alt="" /></button>
@@ -310,13 +309,25 @@ export class Hud {
     };
     const track = this.el('[data-wins]');
     track.innerHTML = Array.from({ length: 12 }, win).join('');
+    // Only wins that fit whole are shown, and the last of them is on its way out.
+    const fade = () => {
+      const pills = [...track.children] as HTMLElement[];
+      const room = track.parentElement!.clientWidth;
+      const fit = pills.filter((p) => p.offsetLeft + p.offsetWidth <= room).length;
+      pills.forEach((p, i) => {
+        p.classList.toggle('leaving', i > 0 && i === fit - 1);
+        p.classList.toggle('gone', i >= fit);
+      });
+    };
+    new ResizeObserver(fade).observe(track.parentElement!);
     // Each new win slides in first and pushes the others to the right.
     const next = () => {
       setTimeout(next, 1200 + Math.random() * 2200);
       if (document.hidden) return;
       track.insertAdjacentHTML('afterbegin', win());
       track.lastElementChild!.remove();
-      const width = (track.firstElementChild as HTMLElement).offsetWidth;
+      fade();
+      const width = (track.children[1] as HTMLElement).offsetLeft;
       if (width && !this.still) track.animate([{ transform: `translateX(${-width}px)` }, { transform: 'none' }], { duration: 650, easing: 'cubic-bezier(.2,.8,.2,1)' });
     };
     next();
