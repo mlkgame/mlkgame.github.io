@@ -20,8 +20,10 @@ export const SCENE = {
   centerX: 1045.5,
   /** Ridge of the house the wrestler holds: the first dropped house stands here. */
   towerY: 468,
-  /** Floor of the house in the wrestler's hands. Drawn separately once the "sumo" layer exists. */
+  /** Floor of the house in the wrestler's hands. */
   handsY: 716,
+  /** The wrestler's soles. */
+  feetY: 906,
   /** Height one landed house adds. */
   floor: 251,
   fires: [
@@ -65,8 +67,8 @@ export const LAYERS: Layer[] = [
   { name: 'podium' },
   { name: 'sumo' },
   { name: 'building_R' },
-  { name: 'lantern_big', swing: swing(1673, 402, 0.05) },
-  { name: 'lantern_small', swing: swing(1944, 325, 0.05) },
+  { name: 'lantern_big', swing: swing(1671, 400, 0.1) },
+  { name: 'lantern_small', swing: swing(1944, 349, 0.09) },
   { name: 'samurai' },
   { name: 'flag_big', swing: swing(470, 520, 0.025) },
   { name: 'fire_big' },

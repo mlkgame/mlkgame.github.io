@@ -26,7 +26,10 @@ async function go() {
   await scene.drop(drop.step, drop.landed);
   const reached = round.multipliers[drop.step - 1]!;
   const result = round.settle();
-  if (drop.landed) scene.showMultiplier(drop.step, reached);
+  if (drop.landed) {
+    scene.showMultiplier(drop.step, reached);
+    hud.climb(drop.step);
+  }
   if (result) await end(drop.step, result.payout);
   hud.lock(false);
 }
@@ -47,12 +50,37 @@ async function end(step: number, payout: number) {
     scene.celebrate(step);
     await pause(1300);
   }
+  hud.climb(0);
   await scene.reset();
 }
+
+// Scrolling looks down a tall tower. At its ends, and while it is short, the page scrolls as usual.
+const frame = document.querySelector<HTMLElement>('#frame')!;
+const overScene = (e: Event) => !(e.target as Element).closest('button, .panel, .sheet, .ladder');
+frame.addEventListener(
+  'wheel',
+  (e) => {
+    if (overScene(e) && !e.ctrlKey && scene.scroll(e.deltaY * (e.deltaMode ? 30 : 1))) e.preventDefault();
+  },
+  { passive: false },
+);
+let dragY: number | null = null;
+frame.addEventListener('pointerdown', (e) => {
+  if (e.button === 0 && overScene(e) && scene.depth > 1) dragY = e.clientY;
+});
+addEventListener('pointermove', (e) => {
+  if (dragY === null) return;
+  scene.scroll(dragY - e.clientY);
+  dragY = e.clientY;
+});
+for (const type of ['pointerup', 'pointercancel']) addEventListener(type, () => (dragY = null));
+// A finger moves the tower instead of the page once there is something to look at.
+frame.addEventListener('touchmove', (e) => dragY !== null && e.cancelable && e.preventDefault(), { passive: false });
 
 try {
   // The canvas draws text with Bungee, so the font has to be there first.
   await document.fonts.load('40px Bungee');
+  scene.controls = () => hud.footprint();
   await scene.init(document.querySelector<HTMLElement>('#stage')!);
   hud.lock(false);
 } catch (error) {

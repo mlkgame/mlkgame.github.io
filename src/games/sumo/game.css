@@ -216,58 +216,45 @@
 .pipe i {
   position: absolute;
   left: 3px;
+  bottom: 47px;
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: #fff;
-  opacity: 0.2;
+  box-shadow: 0 0 0 2px #fff4;
 }
 
-.pipe i:nth-child(1) {
-  top: 20px;
-}
-
-.pipe i:nth-child(2) {
-  top: 57px;
-}
-
-.pipe i:nth-child(3) {
-  top: 94px;
-}
-
-.pipe i:nth-child(4) {
-  top: 131px;
-}
-
+/* The scale itself stays put; the stripes on it move with the floors. */
 .pipe b {
   position: absolute;
   inset: auto 0 0;
-  height: calc(57px + var(--row) * 37px);
+  height: calc(57px - var(--away));
+  max-height: 100%;
   border-radius: 6px;
-  background: #fff;
-  transition: height 0.35s;
+  background:
+    repeating-linear-gradient(-45deg, #fff0 0 7px, #ffffff4d 7px 13.08px) 0 var(--belt) / 100% 37px,
+    linear-gradient(#00ff26, #006b00);
 }
 
 .knob {
   position: absolute;
   left: -28px;
-  top: calc(142px - var(--row) * 37px);
-  max-width: none;
+  bottom: 14px;
+  width: 69px;
+  height: 69px;
+  translate: 0 var(--away);
   pointer-events: none;
-  transition: top 0.35s;
 }
 
-.away b,
-.away .knob {
-  visibility: hidden;
+.knob img {
+  max-width: none;
 }
 
 .ladder ol {
   position: absolute;
   left: 36px;
   bottom: 73px;
-  display: flex;
-  flex-direction: column-reverse;
+  height: 37px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -276,11 +263,15 @@
 }
 
 .ladder li {
+  position: absolute;
+  left: 0;
+  bottom: 0;
   height: 37px;
   font-size: 15px;
   line-height: 37px;
   color: #868486;
   paint-order: stroke fill;
+  transform-origin: 0 50%;
   -webkit-text-stroke: 4px #000;
 }
 
@@ -413,7 +404,8 @@
   align-items: center;
   overflow: hidden;
   min-width: 87px;
-  background: linear-gradient(#8f231a, #bb2a1c);
+  --from: #8f231a;
+  --to: #bb2a1c;
 }
 
 .cash:disabled {
@@ -423,6 +415,38 @@
 .cash:not(:disabled):hover,
 .go:not(:disabled):hover {
   filter: brightness(1.15);
+}
+
+/* Pressing slides the gradient to its upside-down half. GO stays pressed while a house falls. */
+.cash,
+.go {
+  background: linear-gradient(var(--from), var(--to) 50%, var(--from)) 0 0 / 100% 200% no-repeat border-box;
+  transition:
+    background-position 0.18s,
+    filter 0.18s,
+    scale 0.12s;
+}
+
+.cash:active:not(:disabled),
+.go:active:not(:disabled),
+.go:disabled {
+  background-position: 0 100%;
+}
+
+/* The glare runs off to the right, comes back from the left and settles where the mock-up has it. */
+.cash:not(:disabled):is(:hover, :focus-visible) .shine,
+.go:not(:disabled):is(:hover, :focus-visible) .shine {
+  animation: shine 0.8s ease-in-out;
+}
+
+@keyframes shine {
+  45% {
+    transform: translateX(110px);
+  }
+
+  45.01% {
+    transform: translateX(-110px);
+  }
 }
 
 .shine {
@@ -453,10 +477,10 @@
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 50%;
-  background: linear-gradient(#00ff26, #006b00);
+  --from: #00ff26;
+  --to: #006b00;
   box-shadow: 0 0 26px #01f42380;
   font: 400 35px/1 Bungee, sans-serif;
-  transition: scale 0.12s;
 }
 
 .go:active:not(:disabled) {
@@ -476,7 +500,8 @@
 .toast {
   position: absolute;
   left: 50%;
-  top: 110px;
+  /* The gap between the hanging house and the tower. */
+  top: 37%;
   padding: 10px 20px;
   translate: -50% -12px;
   border-radius: 14px;

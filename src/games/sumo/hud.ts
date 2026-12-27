@@ -1,3 +1,4 @@
+import gsap from 'gsap';
 import { money } from '../../engine/money';
 import type { CrashRound } from '../../engine/round';
 import chevron from '../../site/icons/chevron-down.svg';
@@ -14,7 +15,9 @@ import user from '../../site/icons/user.svg';
 import logo from '../../site/img/logo-grand-stack.webp';
 import { BETS, DIFFICULTIES, TOP_UP } from './config';
 
+/** Rungs shown from the knob up, and the distance between them in pixels. */
 const ROWS = 5;
+const RUNG = 37;
 const NAMES = ['Pink Boy', 'Lucky Fox', 'Ronin', 'Mochi', 'Big Tanaka', 'Night Owl', 'Koi King', 'Zen Cat'];
 
 interface Actions {
@@ -28,8 +31,14 @@ export class Hud {
   locked = true;
   private root = document.querySelector<HTMLElement>('#hud')!;
   private frame = document.querySelector<HTMLElement>('#frame')!;
+  /** Floors built, as the ladder shows them. */
+  private floor = 0;
   /** How far the player scrolled the ladder away from the current floor. */
   private peek = 0;
+  /** The conveyor: which floor is level with the knob's place, and which floor the knob is on. */
+  private belt = { at: 0, knob: 0 };
+  private rungs: { label: HTMLElement; dot: HTMLElement }[] = [];
+  private rungsFor = '';
 
   constructor(private round: CrashRound, actions: Actions, calm: boolean) {
     this.root.innerHTML = `
@@ -45,7 +54,7 @@ export class Hud {
       <div class="ladder">
         <div class="rail">
           <button data-peek="1" aria-label="Higher multipliers"><img src="${up}" alt="" class="flip" /></button>
-          <div class="pipe">${'<i></i>'.repeat(ROWS - 1)}<b></b><img class="knob" src="${knob}" width="69" height="69" alt="" /></div>
+          <div class="pipe"><b></b><span data-dots></span><span class="knob"><img src="${knob}" width="69" height="69" alt="" /></span></div>
           <button data-peek="-1" aria-label="Lower multipliers"><img src="${down}" alt="" /></button>
         </div>
         <ol data-ladder aria-label="Multipliers"></ol>
@@ -93,7 +102,11 @@ export class Hud {
     this.on('[data-max]', () => (round.bet = BETS.findLast((b) => b <= round.balance) ?? BETS[0]!));
     this.on('[data-bet]', (el) => (round.bet = this.shift(BETS, round.bet, Number(el.dataset['bet']))));
     this.on('[data-level]', (el) => (round.difficulty = this.shift(DIFFICULTIES, round.difficulty, Number(el.dataset['level']))));
-    this.on('[data-peek]', (el) => (this.peek += Number(el.dataset['peek'])));
+    this.on('[data-peek]', (el) => {
+      const at = Math.max(0, Math.min(round.multipliers.length - ROWS + 1, this.floor + this.peek + Number(el.dataset['peek'])));
+      this.peek = at - this.floor;
+      this.moveBelt();
+    });
     this.on('[data-open]', (el) => this.toggleSheet(el.dataset['open']!));
     this.el('[data-sound]').addEventListener('change', (e) => actions.setSound((e.target as HTMLInputElement).checked));
     this.el('[data-calm]').addEventListener('change', (e) => actions.setCalm((e.target as HTMLInputElement).checked));
@@ -110,8 +123,16 @@ export class Hud {
 
   lock(locked: boolean) {
     this.locked = locked;
-    this.peek = 0;
     this.render();
+  }
+
+  /** Runs the ladder to the floor just built, or back to the ground. */
+  climb(floor: number) {
+    this.floor = floor;
+    this.peek = 0;
+    this.renderLadder();
+    this.moveBelt();
+    if (floor) gsap.fromTo(this.el('.knob'), { scale: 1.45 }, { scale: 1, duration: 0.5, ease: 'back.out(3)', overwrite: true });
   }
 
   render() {
@@ -137,25 +158,60 @@ export class Hud {
     setTimeout(() => toast.classList.remove('show'), 1900);
   }
 
+  /** Height the controls take at the bottom. On phones GO stands in front of the wrestler, so it counts too. */
+  footprint() {
+    const phone = matchMedia('(max-width: 860px)').matches;
+    const top = this.el(phone ? '.go-ring' : '.panel').getBoundingClientRect().top;
+    return this.frame.getBoundingClientRect().bottom - top + (phone ? 6 : 2);
+  }
+
   fail() {
     this.el('[data-toast]').textContent = 'The game did not load. Refresh the page to try again.';
     this.el('[data-toast]').className = 'toast show lose';
   }
 
-  /** Five rungs, the current floor at the bottom, exactly as in the Figma layout. */
   private renderLadder() {
-    const { multipliers, step } = this.round;
-    const current = Math.max(step, 1) - 1;
-    const last = Math.max(0, multipliers.length - ROWS);
-    const first = Math.min(last, Math.max(0, current + this.peek));
-    this.peek = first - Math.min(last, current);
-    this.el('[data-ladder]').innerHTML = multipliers
-      .slice(first, first + ROWS)
-      .map((m, i) => `<li${first + i === current ? ' aria-current="step"' : ''}><small>x</small> ${m.toFixed(2)}</li>`)
-      .join('');
-    this.root.style.setProperty('--row', String(current - first));
-    this.el('.pipe').classList.toggle('away', current < first || current >= first + ROWS);
-    this.each('[data-peek]', (b) => (b.disabled = b.dataset['peek'] === '1' ? first === last : first === 0));
+    const { multipliers, difficulty } = this.round;
+    if (this.rungsFor !== difficulty.id) {
+      this.rungsFor = difficulty.id;
+      this.el('[data-ladder]').innerHTML = multipliers.map((m) => `<li><small>x</small> ${m.toFixed(2)}</li>`).join('');
+      this.el('[data-dots]').innerHTML = '<i></i>'.repeat(multipliers.length);
+      const labels = this.root.querySelectorAll<HTMLElement>('[data-ladder] li');
+      const dots = this.root.querySelectorAll<HTMLElement>('[data-dots] i');
+      this.rungs = [...labels].map((label, i) => ({ label, dot: dots[i]! }));
+      this.placeRungs();
+    }
+    this.rungs.forEach(({ label }, i) => {
+      if (i + 1 === this.floor) label.setAttribute('aria-current', 'step');
+      else label.removeAttribute('aria-current');
+    });
+    const at = this.floor + this.peek;
+    this.each('[data-peek]', (b) => (b.disabled = b.dataset['peek'] === '1' ? at > multipliers.length - ROWS : at <= 0));
+  }
+
+  private moveBelt() {
+    const { belt, floor, peek } = this;
+    const at = floor + peek;
+    const duration = Math.min(1.2, 0.45 + 0.06 * Math.abs(at - belt.at));
+    gsap.to(belt, { at, knob: floor, duration, ease: 'power2.out', overwrite: true, onUpdate: () => this.placeRungs() });
+  }
+
+  /** Rungs ride down past the knob: they grow in at the top and shrink away under it. */
+  private placeRungs() {
+    const { at, knob } = this.belt;
+    this.rungs.forEach(({ label, dot }, i) => {
+      const row = i + 1 - at;
+      const size = Math.max(0, Math.min(1, row > 0 ? ROWS - row : 1.75 + row));
+      label.style.transform = `translateY(${-row * RUNG}px) scale(${size})`;
+      dot.style.transform = `translateY(${-row * RUNG}px) scale(${size})`;
+      label.style.opacity = dot.style.opacity = String(size);
+      label.style.visibility = dot.style.visibility = size ? '' : 'hidden';
+    });
+    // The knob only leaves its place while the player looks at other floors.
+    const away = knob - at;
+    this.root.style.setProperty('--away', `${-away * RUNG}px`);
+    this.root.style.setProperty('--belt', `${at * RUNG}px`);
+    this.el('.knob').style.opacity = away > ROWS - 0.5 || away < -1 ? '0' : '1';
   }
 
   private renderHistory() {
