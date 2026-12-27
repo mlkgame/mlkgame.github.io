@@ -124,3 +124,19 @@ export const gradient = (stops: [at: number, color: string][]) =>
     c.fillStyle = g;
     c.fillRect(0, 0, 4, 2048);
   });
+
+/** The glow around a picture's outline: gold close to it, amber further out. `rim` is how far it reaches. */
+export const aura = (picture: CanvasImageSource, width: number, height: number, rim: number) => {
+  const scale = 0.5;
+  const w = Math.ceil((width + rim * 2) * scale);
+  const h = Math.ceil((height + rim * 2) * scale);
+  return draw(w, h, (c) => {
+    // Only the shadow falls on the canvas: the picture itself is drawn beside it.
+    c.shadowOffsetX = w * 2;
+    for (const [color, blur, times] of [['#ff9a1f', rim * 0.9, 3], ['#ffc93a', rim * 0.4, 3], ['#fff0b0', rim * 0.1, 2]] as const) {
+      c.shadowColor = color;
+      c.shadowBlur = blur * scale;
+      for (let i = 0; i < times; i++) c.drawImage(picture, rim * scale - w * 2, rim * scale, width * scale, height * scale);
+    }
+  });
+};

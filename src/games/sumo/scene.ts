@@ -141,6 +141,8 @@ export class SumoScene {
   private viewScale = 1;
   /** The round has ended with a prize. */
   private won = false;
+  /** The view is on its way back by itself: the player cannot scroll until it is there. */
+  private returning = false;
 
   /** Animation off: nothing sways, flickers or flies, and houses are simply there. */
   get still() {
@@ -498,6 +500,13 @@ export class SumoScene {
       house.update(this.time, this.wind(house.y * 0.001), this.still);
       const glint = light?.update(this.still ? 0 : dt, this.still);
       if (glint) this.twinkle(x, y, 5);
+      // Gold dust rises off it all the time.
+      if (light && !this.still && Math.random() < dt * 16) {
+        this.front.spawn(this.spot, {
+          x: x + rand(-250, 250), y: y + rand(-60, 170), vx: rand(-14, 14), vy: rand(-95, -40), life: rand(1, 2), sway: 8,
+          scale: rand(0.07, 0.17), endScale: 0.02, tint: 0xffcf4a, blend: 'add',
+        });
+      }
     }
   }
 
@@ -553,10 +562,11 @@ export class SumoScene {
 
   /** Moves the view along the tower by screen pixels, down when positive. Returns false at the end of the way. */
   scroll(pixels: number) {
+    // A drop waits for the view to come back, so nothing may stop it half-way.
+    if (this.returning) return true;
     const { camera } = this;
     const look = Math.max(0, Math.min(Math.max(0, this.depth), camera.look + pixels / this.viewScale));
     if (look === camera.look) return false;
-    gsap.killTweensOf(camera, 'look');
     camera.look = look;
     return true;
   }
@@ -565,7 +575,9 @@ export class SumoScene {
   private async lookUp() {
     const { camera } = this;
     if (camera.look < 1) return;
-    await gsap.to(camera, { look: 0, duration: Math.min(0.9, 0.35 + camera.look / 5000), ease: 'power3.inOut', overwrite: 'auto' });
+    this.returning = true;
+    await gsap.to(camera, { look: 0, duration: Math.min(0.9, 0.35 + camera.look / 5000), ease: 'power3.inOut' });
+    this.returning = false;
   }
 
   /** Plays one drop: the crane lets go, and the house lands or brings the tower down. */
@@ -811,18 +823,27 @@ export class SumoScene {
       house.destroy({ children: true });
       this.hangHouse();
     }
+    // What is left of the tower goes first, so that the crane comes down into an empty yard.
+    const { top, height } = this.view;
     const old = this.houses.splice(0).map((h) => h.view);
+    const seen = old.filter((h) => SCENE.towerY + h.y - h.art.height < top + height);
+    old.filter((h) => !seen.includes(h)).forEach((h) => h.destroy({ children: true }));
     this.tag.visible = false;
     gsap.killTweensOf(this.tag.scale);
     const way = this.camera.y - this.cameraFor(1);
     const move = { duration: Math.min(1.6, 0.6 + way / 4000), ease: 'power2.inOut' };
     this.next = 1;
     this.levels = [0];
-    await gsap.timeline()
-      .to(this.camera, { y: this.cameraFor(1), look: 0, ...move }, 0)
-      .to(this.crane, { y: this.craneFor(1), ...move }, 0)
-      .to(old, { alpha: 0, duration: 0.3 }, way > 600 ? move.duration - 0.3 : 0);
-    old.forEach((h) => h.destroy({ children: true }));
+    this.returning = true;
+    const clear = gsap.timeline().to(this.camera, { y: this.cameraFor(1), look: 0, ...move }, 0.12).to(this.crane, { y: this.craneFor(1), ...move }, 0.12);
+    seen.forEach((h, i) => {
+      if (!this.still) clear.to(h, { y: h.y + 260, x: h.x + rand(-60, 60), rotation: rand(-0.25, 0.25), duration: 0.3, ease: 'power2.in' }, 0);
+      clear.to(h, { alpha: 0, duration: 0.26, ease: 'power1.in' }, 0.02);
+      if (i === seen.length - 1 && !this.still) this.dust(SCENE.centerX, SCENE.towerY + h.y - 80, 1.6, 215);
+    });
+    await clear;
+    this.returning = false;
+    seen.forEach((h) => h.destroy({ children: true }));
     if (this.won && !this.still) {
       this.wrestler.cheer();
       this.panda.cheer();

@@ -131,14 +131,18 @@ export class Sky {
       const near = Math.random() < 0.35;
       const depth = near ? 1.6 : 1;
       const vx = (rand(10, 60) + gust * rand(620, 980)) * depth;
-      const vy = (rand(70, 130) + gust * rand(90, 260)) * depth;
-      const life = Math.min(9, (view.height + 200) / vy);
-      // Flakes that will drift across the view, some of them from beyond its left edge.
-      const x = view.left + rand(-vx * life * 0.75, view.width);
-      const inside = x < view.left ? (view.left - x) / vx : 0;
+      const vy = (rand(90, 160) + gust * rand(90, 260)) * depth;
       const quick = storm > 0.35;
+      // Where it comes into view: along the top or, blown in, along the left side, as evenly as the wind brings it.
+      const { width, height } = view;
+      const side = Math.random() * (vx * height + vy * width) < vx * height;
+      const x = side ? 0 : rand(0, width);
+      const y = side ? rand(0, height) : 0;
+      // It fades in before that and fades out after it has left.
+      const life = Math.min((width - x) / vx, (height - y) / vy) / 0.55 + 0.4;
+      const early = life * 0.1 + 0.05;
       (near ? front : back).spawn(quick ? this.fast : this.spot, {
-        x: x + vx * inside, y: view.top - 40 + (inside ? rand(0, 1) * view.height * 0.8 : 0), vx, vy, life: life * (inside ? 0.8 : 1),
+        x: view.left + x - vx * early, y: view.top + y - vy * early, vx, vy, life,
         scale: quick ? rand(0.25, 0.62) * depth : rand(0.05, 0.12) * depth, alpha: near ? 0.9 : 0.7,
         rotation: quick ? Math.atan2(vy, vx) : 0, sway: quick ? 4 : rand(10, 30), tint: 0xf2f7ff,
       });

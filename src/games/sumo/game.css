@@ -83,7 +83,7 @@
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: linear-gradient(#050a18e6, #050a1899 50px, #050a1800 130px);
+  background: linear-gradient(#050a18e6, #050a1899 42px, #050a1800 84px);
   opacity: var(--shade, 0);
   transition: opacity 0.4s;
 }
