@@ -3,7 +3,7 @@ import { Application, Assets, Container, Graphics, Sprite, Text, type Texture } 
 import { Particles } from '../../engine/particles';
 import type { Drop } from '../../engine/round';
 import { leaf, shard, softSpot, twinkle, verticalFade } from '../../engine/textures';
-import { HOUSE, HOUSES, LAYERS, OVERLAP, RARE, SCENE } from './config';
+import { HOUSE, LAYERS, nextHouse, OVERLAP, SCENE } from './config';
 import { BonusBanner, GoldenLight } from './golden';
 import { type Hanging, PaintedHouse } from './house';
 import { Panda } from './panda';
@@ -72,6 +72,9 @@ interface Floor {
   house: PaintedHouse;
   light?: GoldenLight;
 }
+
+/** Put in by vite.config.ts. */
+declare const __ART_VERSION__: string;
 
 const pick = <T>(items: T[]) => items[Math.floor(Math.random() * items.length)]!;
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
@@ -170,7 +173,7 @@ export class SumoScene {
     // The page lives in games/sumo-stack/, the assets at the site root.
     const assets = new URL('../../assets/', location.href).href;
     const large = devicePixelRatio > 1 && Math.min(screen.width, screen.height) > 600;
-    await Assets.init({ basePath: assets, manifest: assets + 'manifest.json', texturePreference: { resolution: large ? 2 : 1 } });
+    await Assets.init({ basePath: assets, manifest: `${assets}manifest.json?v=${__ART_VERSION__}`, texturePreference: { resolution: large ? 2 : 1 } });
     await Assets.loadBundle('sumo');
     this.spot = softSpot();
     this.star = twinkle();
@@ -515,9 +518,7 @@ export class SumoScene {
   }
 
   private makeHouse(golden: boolean): Floor {
-    const kind = golden ? 'golden' : Math.random() < RARE ? 'rare' : 'common';
-    // Never the same house twice in a row.
-    const art = pick(HOUSES.filter((h) => h.kind === kind && h.name !== this.lastArt));
+    const art = nextHouse(golden, this.lastArt);
     this.lastArt = art.name;
     const texture = this.art(`house_${art.name}`)!;
     const house = new PaintedHouse(art, texture, this.spot);

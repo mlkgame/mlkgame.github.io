@@ -121,6 +121,15 @@ export const HOUSES: HouseArt[] = [
   { name: 'golden', kind: 'golden', height: 343.5, lanterns: [[81, 150, 219, 22], [436, 150, 219, 22]], cloths: [[122, 155, 154, 230], [363, 397, 154, 230]] },
 ];
 
+/** The house to hang on the crane: never the same twice in a row, except for the golden one, which has no other. */
+export function nextHouse(golden: boolean, last: string, random = Math.random): HouseArt {
+  const kind = golden ? 'golden' : random() < RARE ? 'rare' : 'common';
+  const all = HOUSES.filter((h) => h.kind === kind);
+  const others = all.filter((h) => h.name !== last);
+  const choice = others.length ? others : all;
+  return choice[Math.floor(random() * choice.length)]!;
+}
+
 /**
  * What the air is like on the way up, by how far the camera has risen from the yard. A house is about 270.
  * Each spell fades in from the first number to the second and out from the third to the fourth.
