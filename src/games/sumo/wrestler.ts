@@ -91,7 +91,7 @@ export class Wrestler {
   private scale: number;
 
   /** What gestures aim at. The springs below give it weight. */
-  private pose = { squat: 0, lean: 0, tilt: 0, look: 0, nod: 0, eyes: 0, grin: 0, stepL: 0, stepR: 0 };
+  private pose = { squat: 0, lean: 0, tilt: 0, look: 0, nod: 0, eyes: 0, grin: 0, stepL: 0, stepR: 0, strain: 0 };
   private squat = new Spring(190, 13);
   private belly = new Spring(300, 6.5);
   private cloth = new Spring(46, 2.6);
@@ -151,6 +151,24 @@ export class Wrestler {
       .to(this.pose, { squat: 0, tilt: 0, nod: 0, look: 0, duration: 0.6, ease: 'sine.inOut' }, 1.6);
   }
 
+  /** The house above is about to slip off on this side: he leans against it with all his might. */
+  strain(side: number) {
+    this.stopGesture();
+    this.squat.speed += 700;
+    this.gesture = gsap.timeline()
+      .to(this.pose, { lean: -side * 44, tilt: side * 0.6, look: side, nod: -1, squat: 34, grin: 1, strain: 1, duration: 0.3, ease: 'power2.out' })
+      .to(this.pose, { lean: -side * 58, squat: 48, duration: 1.6, ease: 'sine.inOut' });
+  }
+
+  /** It holds after all: a deep breath out. */
+  relief() {
+    this.stopGesture();
+    this.gesture = gsap.timeline()
+      .to(this.pose, { squat: -22, nod: -0.8, duration: 0.3, ease: 'sine.out' })
+      .to(this.pose, { squat: 40, nod: 1.1, eyes: 1, grin: 0.7, duration: 0.55, ease: 'sine.inOut' }, 0.35)
+      .to(this.pose, { squat: 0, nod: 0, eyes: 0, grin: 0, duration: 0.5, ease: 'sine.inOut' }, 1.25);
+  }
+
   /** The prize: he pumps the house up twice. */
   cheer() {
     this.stopGesture();
@@ -198,7 +216,7 @@ export class Wrestler {
     this.gesture?.kill();
     this.gesture = null;
     gsap.killTweensOf(this.pose);
-    gsap.to(this.pose, { lean: 0, tilt: 0, look: 0, nod: 0, eyes: 0, grin: 0, stepL: 0, stepR: 0, duration: 0.18 });
+    gsap.to(this.pose, { lean: 0, tilt: 0, look: 0, nod: 0, eyes: 0, grin: 0, stepL: 0, stepR: 0, strain: 0, duration: 0.18 });
     this.gestureIn = rand(3, 6);
   }
 
@@ -247,7 +265,7 @@ export class Wrestler {
     const on = alive ? 1 : 0;
     // In quickly, out slowly; heavier with every floor.
     const breath = on * Math.sin(time * (1.9 + load) + 0.45 * Math.sin(time * (1.9 + load)));
-    const tremble = on * load * (Math.sin(time * 41) + Math.sin(time * 57)) * 1.4;
+    const tremble = on * (1.4 * load + 3 * pose.strain) * (Math.sin(time * 41) + Math.sin(time * 57));
     const squat = this.squat.value;
     const palms = this.palms;
     const lean = on * (pose.lean + 9 * Math.sin(time * 0.8));

@@ -438,8 +438,9 @@
 
 .coin.soft {
   position: relative;
+  width: 20px;
+  height: 20px;
   background: var(--surface);
-  color: #fff;
 }
 
 .balance {
@@ -890,5 +891,29 @@
   .wins,
   .feed > span:not(.online) {
     display: none;
+  }
+}
+
+/* The smallest phones: the highest bet still fits between its buttons, without the dollar sign. */
+@media (max-width: 374px) {
+  .cell {
+    padding-inline: 8px;
+  }
+
+  .sum .coin,
+  .cash .coin {
+    display: none;
+  }
+}
+
+@media (max-width: 350px) {
+  .difficulty {
+    gap: 2px;
+    min-width: 0;
+    padding-inline: 6px 2px;
+  }
+
+  .cell strong {
+    font-size: 13px;
   }
 }

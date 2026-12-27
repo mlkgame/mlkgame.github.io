@@ -15,6 +15,8 @@ export const GOLD: Look = { big: '#ffd83d', small: '#fff6d8', edge: '#7a1204', l
 export const GREEN: Look = { big: '#5dff4a', small: '#efffe6', edge: '#07451a', light: 0x4dff6a, shade: 0x00230a };
 export const RED: Look = { big: '#ff4b36', small: '#ffece6', edge: '#4d0308', light: 0xff3a24, shade: 0x240004 };
 
+export const BLUE: Look = { big: '#62e4ff', small: '#ecfbff', edge: '#07304f', light: 0x4fd0ff, shade: 0x00182b };
+
 export const lettering = (fontSize: number, { big, edge }: Look) => ({
   fontFamily: 'Bungee',
   fontSize,
@@ -31,6 +33,7 @@ export class Banner extends Container {
   private light: Sprite;
   private shade: Sprite;
   private words = new Container();
+  private small: Text;
   private big: Text;
   private show?: gsap.core.Timeline;
   /** Counts the showings, so that an old one cannot take a new one down. */
@@ -43,17 +46,16 @@ export class Banner extends Container {
     this.light = new Sprite({ texture: sharedRays(), anchor: 0.5, scale: 3.8, tint: look.light, blendMode: 'add' });
     this.shade = new Sprite({ texture: spot, anchor: 0.5, tint: look.shade, alpha: 0.75 });
     this.big = new Text({ text: big, anchor: 0.5, resolution: 2, y: 22, style: lettering(size, look) });
-    this.words.addChild(
-      new Text({ text: small, anchor: 0.5, resolution: 2, y: -92, style: { ...lettering(44, look), fill: look.small } }),
-      this.big,
-    );
+    this.small = new Text({ text: small, anchor: 0.5, resolution: 2, y: -92, style: { ...lettering(44, look), fill: look.small } });
+    this.words.addChild(this.small, this.big);
     this.addChild(this.shade, this.light, this.words);
     this.visible = false;
   }
 
-  /** Changes the large word. */
-  write(big: string) {
+  /** Changes the words. */
+  write(big: string, small = this.small.text) {
     this.big.text = big;
+    this.small.text = small;
   }
 
   /** Shows it for `seconds`. `room` is the width it has to fit into. */

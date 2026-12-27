@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import { describe, expect, it } from 'vitest';
-import { HOUSES, LAYERS, nextHouse } from '../src/games/sumo/config';
+import { CROOKED, HOUSES, LAYERS, nextHouse, restingPlace } from '../src/games/sumo/config';
 
 /** The game finds pictures by their file names alone, whatever folder they are in. */
 const files = Object.keys(import.meta.glob('../art/**/*.png'));
@@ -21,6 +21,19 @@ describe('art', () => {
         expect(next.name).not.toBe(name);
       }
     }
+  });
+
+  it('sets houses down crooked, but never far enough to look like a fall', () => {
+    for (const x of [-300, -40, 0, 40, 300]) {
+      for (const below of [-CROOKED.x, 0, CROOKED.x]) {
+        for (const roll of [0, 0.5, 0.999]) {
+          const rest = restingPlace(x, below, () => roll);
+          expect(Math.abs(rest.x)).toBeLessThanOrEqual(CROOKED.x);
+          expect(Math.abs(rest.tilt)).toBeLessThanOrEqual(CROOKED.tilt);
+        }
+      }
+    }
+    expect(restingPlace(60, 0, () => 0.5).tilt).toBeGreaterThan(0);
   });
 
   it('has a picture for every house, and none that would pass for a layer of the yard', () => {

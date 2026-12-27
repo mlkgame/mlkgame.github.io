@@ -8,6 +8,8 @@ import expand from '../../site/icons/expand.svg';
 import gear from '../../site/icons/gear.svg';
 import knob from '../../site/icons/ladder-knob.svg';
 import list from '../../site/icons/list.svg';
+import minus from '../../site/icons/minus.svg';
+import plus from '../../site/icons/plus.svg';
 import shrink from '../../site/icons/shrink.svg';
 import shineCash from '../../site/icons/shine-cash.svg';
 import shineGo from '../../site/icons/shine-go.svg';
@@ -100,9 +102,9 @@ export class Hud {
         <div class="cell bet">
           <div class="row"><span class="dim">Bet</span><button class="link" data-max>Max</button></div>
           <div class="value">
-            <button class="coin soft" data-bet="-1" aria-label="Lower bet">-</button>
+            <button class="coin soft" data-bet="-1" aria-label="Lower bet"><img src="${minus}" width="10" height="10" alt="" /></button>
             <span class="sum"><span class="coin">$</span><strong data-bet-value></strong></span>
-            <button class="coin soft" data-bet="1" aria-label="Raise bet">+</button>
+            <button class="coin soft" data-bet="1" aria-label="Raise bet"><img src="${plus}" width="10" height="10" alt="" /></button>
           </div>
         </div>
         <button class="cell cash" data-cash>

@@ -5,7 +5,7 @@ import { secureRandom } from '../../engine/math';
 import { money } from '../../engine/money';
 import { CrashRound } from '../../engine/round';
 import { Sound } from '../../engine/sound';
-import { BET, BONUS, DIFFICULTIES, START_BALANCE } from './config';
+import { BET, BONUS, CLOSE_CALL, DIFFICULTIES, START_BALANCE } from './config';
 import { Hud } from './hud';
 import { SumoScene } from './scene';
 import { pitchOf, type SoundName } from './sounds';
@@ -30,6 +30,8 @@ scene.onSound = (name, step) => {
   else if (name === 'crane') sound.play('crane', { rate, volume: 0.35 });
   else if (name === 'bonus') sound.play('bonus', { echo: 0.35 });
   else if (name === 'golden') sound.play('golden', { volume: 0.8, echo: 0.4 });
+  else if (name === 'teeter') sound.play('teeter', { volume: 0.9 });
+  else if (name === 'phew') sound.play('phew', { volume: 0.9, echo: 0.3 });
   else if (name === 'crash') sound.play('crash', { rate, volume: 1.15 });
   else sound.play(name, { rate, volume: 0.55 });
 };
@@ -40,11 +42,14 @@ scene.still = still;
 
 /**
  * For showing things without waiting for luck: ?crash=3 makes the third drop fail (?crash=99 never fails),
- * ?gold=2 makes the second house golden.
+ * ?gold=2 makes the second house golden, ?close=3 makes the third one all but fall.
  */
 const asked = (name: string) => Number(new URLSearchParams(location.search).get(name)) || undefined;
 const forced = asked('crash');
 round.forceGoldenAt = asked('gold');
+const closeAt = asked('close');
+/** This round has had its close call. */
+let scared = false;
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 async function go() {
@@ -52,7 +57,12 @@ async function go() {
   const drop = round.drop(forced);
   hud.lock(true);
   // With animation off a drop takes no time: the pause keeps a double click from being two drops.
-  await Promise.all([scene.drop(drop), pause(300)]);
+  if (drop.step === 1) scared = false;
+  // The golden house and the last floor have their own show.
+  const plain = drop.landed && !drop.golden && drop.step < round.difficulty.steps;
+  const close = plain && (drop.step === closeAt || (!scared && drop.step > 1 && Math.random() < CLOSE_CALL));
+  scared ||= close;
+  await Promise.all([scene.drop(drop, close), pause(300)]);
   const reached = round.multipliers[drop.step - 1]!;
   const boosted = round.boost > 1;
   const result = round.settle();
@@ -62,6 +72,10 @@ async function go() {
       hud.climb(drop.step);
       hud.boost();
       await scene.showBonus(drop.step);
+    }
+    if (close) {
+      hud.tell('The house almost fell, but it holds.');
+      await scene.showRelief(drop.step);
     }
     scene.showMultiplier(drop.step, drop.golden ? reached * round.bonus.times : reached, boosted || drop.golden);
     hud.climb(drop.step);

@@ -29,7 +29,7 @@ export function pitchOf(step: number) {
   return 2 ** (Math.floor(i / 5) + SCALE[i % 5]! / 12);
 }
 
-export type SoundName = 'click' | 'release' | 'land' | 'note' | 'crash' | 'win' | 'pop' | 'stomp' | 'crane' | 'golden' | 'bonus' | 'yard' | 'storm';
+export type SoundName = 'click' | 'release' | 'land' | 'note' | 'crash' | 'win' | 'pop' | 'stomp' | 'crane' | 'golden' | 'bonus' | 'teeter' | 'phew' | 'yard' | 'storm';
 
 export const SOUNDS: Record<SoundName, () => Clip> = {
   /** Two sticks of hard wood, for the small buttons. */
@@ -138,6 +138,32 @@ export const SOUNDS: Record<SoundName, () => Clip> = {
       clip.tone({ at, freq: 2349 * 2 ** ((SCALE[Math.floor(clip.random() * 5)]! + (i % 2) * 12) / 12), volume: 0.1 * (2.3 - at), decay: 0.08 });
     }
     return clip.finish(0.85);
+  },
+
+  /** A house hangs over the edge: a knock, timber that creaks longer and longer, and a heartbeat. */
+  teeter: () => {
+    const clip = new Clip(2.4, 53);
+    wood(clip, 0, 1.2, 1.6);
+    drum(clip, 0, 0.7);
+    for (const [start, length, pitch] of [[0.12, 0.3, 1], [0.55, 0.22, 0.82], [0.88, 0.85, 1.12]] as const) {
+      // Wood that slips and catches, faster and faster.
+      for (let t = 0; t < length; t += 1 / (26 + 34 * (t / length))) {
+        const up = pitch * (1 + 0.35 * (t / length));
+        clip.strike({ at: start + t + clip.between(0, 0.004), modes: [430, 910, 1480, 2260].map((f) => f * up), volume: 0.34 * Math.sin((Math.PI * (t + 0.02)) / (length + 0.04)), decay: 0.014 });
+      }
+    }
+    for (const [at, volume] of [[0.5, 0.35], [0.9, 0.45], [1.25, 0.55], [1.55, 0.65]] as const) drum(clip, at, volume, 52);
+    return clip.finish(0.65);
+  },
+
+  /** It holds: a long breath out and three calm strings. */
+  phew: () => {
+    const clip = new Clip(1.9, 59);
+    clip
+      .noise({ pass: 'band', freq: 1900, to: 620, slide: 0.3, q: 1.3, volume: 1.5, attack: 0.09, decay: 0.24 })
+      .noise({ pass: 'band', freq: 3600, to: 1500, slide: 0.3, q: 1, volume: 0.5, attack: 0.07, decay: 0.18 });
+    [7, 12, 16].forEach((n, i) => clip.pluck({ at: 0.42 + i * 0.11, freq: D4 * 2 ** (n / 12), volume: 0.6, decay: 0.5 }));
+    return clip.finish(0.6);
   },
 
   /** The yard at dusk: wind over the walls and the fires in their bowls. */

@@ -129,18 +129,31 @@ export function nextHouse(golden: boolean, last: string, random = Math.random): 
   return choice[Math.floor(random() * choice.length)]!;
 }
 
-/**
- * sky_long.png, the painted sky above the yard: it is as wide as the scene, and its bottom melts into the top of scene.png.
- * Its trees and roof belong to the ground up to `ground`; what is higher are clouds, which may pass at their own speed.
- */
-export const SKY = { top: -6795, bottom: 80, ground: -520 };
+/** Houses never stand quite true: at most this far off the middle, and this much out of level (in radians). */
+export const CROOKED = { x: 46, tilt: 0.055 };
+
+/** Where a house let go at `x` comes to rest on one that stands at `below`. It leans to the side that sticks out. */
+export function restingPlace(x: number, below: number, random = Math.random) {
+  const within = (limit: number, v: number) => Math.max(-limit, Math.min(limit, v));
+  const either = () => random() * 2 - 1;
+  const rest = within(CROOKED.x, x * 0.55 + 16 * either());
+  return { x: rest, tilt: within(CROOKED.tilt, (rest - below) * 0.0005 + 0.038 * either()) };
+}
+
+/** Share of the landings that all but fail before they hold, at most one in a round. Only for the eye: the drop has been decided. */
+export const CLOSE_CALL = 0.06;
 
 /**
- * What the air is like on the way up, by the height in the painted sky (the yard is 0, the painting ends at about 7270).
+ * sky_long.png, the painted sky above the yard: it is as wide as the scene, and its bottom melts into the top of scene.png.
+ */
+export const SKY = { top: -5079, bottom: 80 };
+
+/**
+ * What the air is like on the way up, by how far the camera has climbed (a floor is about 260, the painting ends at about 5550).
  * Each spell fades in from the first number to the second and out from the third to the fourth.
  */
 export const TIERS = {
-  snow: [600, 1900, 5900, 6900],
-  storm: [2500, 3700, 5500, 6600],
-  space: [6000, 7500, Infinity, Infinity],
+  snow: [900, 1700, 4800, 5500],
+  storm: [1900, 2700, 4200, 4900],
+  space: [4700, 5600, Infinity, Infinity],
 } as const;
