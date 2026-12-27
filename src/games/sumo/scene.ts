@@ -2,12 +2,26 @@ import gsap from 'gsap';
 import { Application, Assets, Container, Graphics, Sprite, Text, type Texture } from 'pixi.js';
 import { Particles } from '../../engine/particles';
 import { leaf, shard, softSpot, verticalFade } from '../../engine/textures';
-import { SCENE } from './config';
+import { HOUSE, LAYERS, SCENE } from './config';
 
 const NIGHT = '#15172f';
 /** Bottom of the hanging house above the spot where it will land. */
 const HANG = 235;
 const HOUSE_HEIGHT = 290;
+/** From the crane's pivot to the floor of the house it carries. */
+const CABLE = 700;
+/** A lantern or cloth hanging from a house: a damped pendulum driven by how its hook moves. */
+interface Pendant {
+  sprite: Sprite;
+  house: Container;
+  angle: number;
+  speed: number;
+  hook: { x: number; v: number } | null;
+  /** 1 swings freely, less is stiffer. */
+  give: number;
+}
+
+const pick = <T>(items: T[]) => items[Math.floor(Math.random() * items.length)]!;
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
 
 export class SumoScene {
@@ -31,10 +45,12 @@ export class SumoScene {
   private tagValue!: Text;
   private flash = new Graphics();
   private houses: Container[] = [];
+  private pendants: Pendant[] = [];
+  private swinging: { sprite: Sprite; angle: number; seed: number }[] = [];
 
-  private house!: Texture;
   private spot!: Texture;
-  private leaf!: Texture;
+  private houseArt!: Texture[];
+  private leaves!: Texture[];
   private shards!: Texture[];
 
   private camera = { y: 0, shake: 0 };
@@ -57,35 +73,66 @@ export class SumoScene {
 
     // The page lives in games/sumo-stack/, the assets at the site root.
     const assets = new URL('../../assets/', location.href).href;
-    await Assets.init({ basePath: assets, manifest: assets + 'manifest.json' });
-    const art = (await Assets.loadBundle('sumo')) as Record<string, Texture>;
-    this.house = Assets.get('house') ?? art['house'];
-    const scene: Texture = Assets.get('scene') ?? art['scene'];
+    const large = devicePixelRatio > 1 && Math.min(screen.width, screen.height) > 600;
+    await Assets.init({ basePath: assets, manifest: assets + 'manifest.json', texturePreference: { resolution: large ? 2 : 1 } });
+    await Assets.loadBundle('sumo');
     this.spot = softSpot();
-    this.leaf = leaf();
-    this.shards = ['#8e1f1a', '#39414f', '#5a3423', '#d9a441'].map(shard);
+    this.houseArt = [this.art('house')!, ...this.variants('house', () => [])];
+    this.leaves = this.variants('leaf', () => [leaf()]);
+    this.shards = this.variants('shard', () => ['#8e1f1a', '#39414f', '#5a3423', '#d9a441'].map(shard));
 
-    this.build(scene);
+    this.build();
     this.app.renderer.on('resize', () => this.layout());
     this.layout();
     this.app.ticker.add(({ deltaMS }) => this.update(Math.min(deltaMS, 50) / 1000));
   }
 
-  private build(scene: Texture) {
+  private art(name: string): Texture | undefined {
+    return Assets.cache.has(name) ? Assets.get(name) : undefined;
+  }
+
+  /** Painted variants name_1, name_2 and so on, or the stand-ins while there are none. */
+  private variants(name: string, standIn: () => Texture[]): Texture[] {
+    const found = Array.from({ length: 12 }, (_, i) => this.art(`${name}_${i + 1}`)).filter((t) => t !== undefined);
+    return found.length ? found : standIn();
+  }
+
+  private addLayers() {
+    const { width, height } = SCENE;
+    if (!this.art('yard')) this.world.addChild(new Sprite({ texture: this.art('scene')!, width, height }));
+    for (const { name, swing } of LAYERS) {
+      const texture = this.art(name);
+      if (!texture) continue;
+      const sprite = this.world.addChild(new Sprite({ texture }));
+      // The sky is taller than the scene: it lines up with the bottom edge.
+      sprite.scale.set(width / texture.width);
+      if (name === 'sky') sprite.y = height - sprite.height;
+      if (swing) {
+        sprite.pivot.set(swing.x / sprite.scale.x, swing.y / sprite.scale.y);
+        sprite.position.set(swing.x, swing.y);
+        this.swinging.push({ sprite, angle: swing.angle, seed: Math.random() * 10 });
+      }
+    }
+  }
+
+  private build() {
     const { width, height, centerX, towerY } = SCENE;
+    const scene = this.art('scene')!;
     const sky = new Graphics().rect(-width, -9000, width * 3, 9000).fill(NIGHT);
-    // The painting ends at y = 0; its mirror image fades into the night sky above it.
-    const mirror = new Sprite({ texture: scene, width, height });
-    mirror.scale.y *= -1;
-    const fade = new Sprite({ texture: verticalFade(NIGHT, 'rgba(21,23,47,0)'), x: 0, y: -330, width, height: 330 });
-    const cover = new Graphics().rect(0, -height, width, height - 330).fill(NIGHT);
+    this.world.addChild(sky);
+    // A flat painting ends at y = 0; its mirror image fades into the night sky above it.
+    if (!this.art('sky')) {
+      const mirror = new Sprite({ texture: scene, width, height });
+      mirror.scale.y *= -1;
+      const fade = new Sprite({ texture: verticalFade(NIGHT, 'rgba(21,23,47,0)'), x: 0, y: -330, width, height: 330 });
+      this.world.addChild(mirror, new Graphics().rect(0, -height, width, height - 330).fill(NIGHT), fade);
+    }
     const stars = new Graphics();
     for (let i = 0; i < 420; i++) stars.circle(rand(0, width), rand(-6400, -260), rand(0.8, 2.6)).fill({ color: 0xfff1d6, alpha: rand(0.2, 0.9) });
-    const ground = new Sprite({ texture: scene, width, height });
 
-    this.world.addChild(sky, mirror, cover, fade, stars);
+    this.world.addChild(stars);
     for (let i = 0; i < 14; i++) this.addFog(rand(0, width), -600 - i * 420, rand(6, 11), 0.13, 0x6b5f9a);
-    this.world.addChild(ground);
+    this.addLayers();
     for (const x of [300, 900, 1500]) this.addFog(x, 830, 7, 0.16, 0xb9b0dc);
 
     for (const f of SCENE.fires) {
@@ -95,7 +142,10 @@ export class SumoScene {
     for (const l of SCENE.lanterns) this.addLight(l.x, l.y, 2.6 * l.size, 0.35, 0xffc266);
 
     this.tower.position.set(centerX, towerY);
+    if (this.art('sumo')) this.tower.addChild(this.makeHouse()).y = SCENE.handsY - towerY;
     this.crane.addChild(this.rope);
+    const hook = this.art('hook');
+    if (hook) this.crane.addChild(new Sprite({ texture: hook, anchor: { x: 0.5, y: 1 }, y: CABLE - HOUSE_HEIGHT - 65 }));
     this.crane.visible = false;
     const sign = (fontSize: number) =>
       new Text({
@@ -155,6 +205,12 @@ export class SumoScene {
       h.x = h.label ? Number(h.label) + lean * SCENE.floor * i * (i + 1) * 0.35 : h.x;
     });
 
+    for (const { sprite, angle, seed } of this.swinging) {
+      const t = time + seed;
+      sprite.rotation = (this.calm ? 0.3 : 1) * angle * (Math.sin(t * 1.1) + 0.5 * Math.sin(t * 2.7));
+    }
+    this.swingPendants(dt);
+
     this.spawnAmbient(dt);
     this.back.update(dt);
     this.front.update(dt);
@@ -166,7 +222,7 @@ export class SumoScene {
     if (this.leafTimer <= 0) {
       this.leafTimer = this.calm ? 1.4 : rand(0.12, 0.4);
       const near = Math.random() < 0.3;
-      (near ? this.front : this.back).spawn(this.leaf, {
+      (near ? this.front : this.back).spawn(pick(this.leaves), {
         x: rand(100, 1500), y: top - 30, vx: rand(20, 90), vy: rand(70, 130) * (near ? 1.5 : 1),
         life: 10, scale: near ? rand(0.7, 1.1) : rand(0.3, 0.6), rotation: rand(0, 6), spin: rand(-2, 2), sway: rand(15, 45),
       });
@@ -193,19 +249,44 @@ export class SumoScene {
     return Math.max(0, HANG + HOUSE_HEIGHT + 25 - this.floorY(step));
   }
 
+  private swingPendants(dt: number) {
+    this.pendants = this.pendants.filter((p) => !p.house.destroyed);
+    if (!dt) return;
+    for (const p of this.pendants) {
+      const turn = p.house.rotation + (p.house.parent === this.crane ? this.crane.rotation : 0);
+      const { x } = this.world.toLocal(p.sprite.position, p.house);
+      const v = p.hook ? (x - p.hook.x) / dt : 0;
+      const push = p.hook ? Math.max(-9000, Math.min(9000, (v - p.hook.v) / dt)) : 0;
+      p.hook = { x, v };
+      const wind = Math.sin(this.time * 1.7 + p.sprite.x) * 1.6;
+      p.speed += (-70 * Math.sin(p.angle) - 3.2 * p.speed - push * 0.012 + wind) * dt;
+      p.angle = Math.max(-1.1, Math.min(1.1, p.angle + p.speed * dt));
+      // The pendant hangs straight down in the world whatever the house does.
+      p.sprite.rotation = (p.angle - turn) * p.give;
+    }
+  }
+
   private makeHouse() {
     const house = new Container();
-    house.addChild(new Sprite({ texture: this.house, anchor: { x: 0.4964, y: 1 } }));
+    house.addChild(new Sprite({ texture: pick(this.houseArt), anchor: { x: 0.4964, y: 1 } }));
     const glow = new Sprite({ texture: this.spot, anchor: 0.5, y: -110, tint: 0xffb050, blendMode: 'add', alpha: 0.22 });
     glow.scale.set(4.4, 1.7);
     house.addChild(glow);
+    const hang = (name: string, { x, y }: { x: number; y: number }, give: number) => {
+      const texture = this.art(name);
+      if (!texture) return;
+      const sprite = house.addChild(new Sprite({ texture, anchor: { x: 0.5, y: 0 }, x, y }));
+      this.pendants.push({ sprite, house, angle: 0, speed: 0, hook: null, give });
+    };
+    hang('house_cloth', HOUSE.cloth, 0.3);
+    for (const spot of HOUSE.lanterns) hang('house_lantern', spot, 1);
     return house;
   }
 
   /** Plays one drop: the crane brings a house, lets go, and it lands or brings the tower down. */
   async drop(step: number, landed: boolean) {
     const target = this.floorY(step);
-    const length = 700;
+    const length = CABLE;
     const house = this.makeHouse();
     house.y = length;
     this.rope.clear()
@@ -249,6 +330,7 @@ export class SumoScene {
     house.label = String(restX);
     this.houses.push(house);
     this.onImpact?.(true);
+    for (const p of this.pendants) p.speed += rand(-1, 1) * (p.house === house ? 6 : 2);
     this.impact(SCENE.centerX + restX, this.floorY(step), 1);
     gsap.timeline()
       .to(house.scale, { x: 1.05, y: 0.92, duration: 0.07 })
