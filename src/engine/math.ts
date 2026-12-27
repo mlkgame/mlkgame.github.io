@@ -10,6 +10,15 @@ export interface Difficulty {
   land: number;
 }
 
+/** A rare floor that multiplies everything won so far. */
+export interface Bonus {
+  /** Chance that a drop carries it. The first drop of a round never does. */
+  chance: number;
+  times: number;
+}
+
+export const NO_BONUS: Bonus = { chance: 0, times: 1 };
+
 export type Random = () => number;
 
 /** Uniform [0, 1) from the browser's cryptographic generator. */
@@ -18,9 +27,11 @@ export const secureRandom: Random = () => crypto.getRandomValues(new Uint32Array
 /**
  * Multiplier after each landed floor. Surviving n drops has probability land^n, so paying
  * RTP / land^n gives the same expected return whichever floor the player cashes out on.
+ * Bonus floors pay for themselves: every step that may carry one is worth less by what it adds on average.
  */
-export function ladder({ steps, land }: Difficulty): number[] {
-  return Array.from({ length: steps }, (_, i) => Math.floor((RTP / land ** (i + 1)) * 100 + 1e-9) / 100);
+export function ladder({ steps, land }: Difficulty, { chance, times }: Bonus = NO_BONUS): number[] {
+  const step = land * (1 + chance * (times - 1));
+  return Array.from({ length: steps }, (_, i) => Math.floor((RTP / (land * step ** i)) * 100 + 1e-9) / 100);
 }
 
 /** The drop that will fail, drawn once when the bet is placed. Infinity means the tower reaches the top. */

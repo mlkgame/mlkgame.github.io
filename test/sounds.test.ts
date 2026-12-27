@@ -13,7 +13,7 @@ describe.each(Object.entries(SOUNDS))('sound %s', (name, draw) => {
 
   it('ends without a click', () => {
     // The ambience goes round instead: its end has to meet its start.
-    const jump = name === 'yard' ? Math.abs(data.at(-1)! - data[0]!) : Math.abs(data.at(-1)!);
+    const jump = name === 'yard' || name === 'storm' ? Math.abs(data.at(-1)! - data[0]!) : Math.abs(data.at(-1)!);
     expect(jump).toBeLessThan(0.05);
   });
 });

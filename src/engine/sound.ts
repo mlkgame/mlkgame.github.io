@@ -23,15 +23,16 @@ export class Sound<Name extends string> {
   private room!: ConvolverNode;
   private buffers = new Map<Name, AudioBuffer>();
   private on: boolean;
+  private loops = new Map<Name, GainNode>();
 
-  /** `artist` draws the sounds off the main thread. `ambience` goes round in the background for as long as the sound is on. */
-  constructor(artist: Worker, private ambience?: { name: Name; volume: number }) {
+  /** `artist` draws the sounds off the main thread. `ambience` lists the sounds that go round in the background, with their volumes. */
+  constructor(artist: Worker, private ambience: Partial<Record<Name, number>> = {}) {
     this.on = remembered();
     artist.addEventListener('message', ({ data: { name, rate, data } }: MessageEvent<Drawn<Name>>) => {
       const buffer = new AudioBuffer({ length: data.length, sampleRate: rate });
       buffer.copyToChannel(data, 0);
       this.buffers.set(name, buffer);
-      if (name === this.ambience?.name) this.surround();
+      if (name in this.ambience) this.surround();
     });
     // Phones also silence the page after a call or a lock, so every touch checks again.
     for (const type of ['pointerdown', 'pointerup', 'keydown']) addEventListener(type, () => this.wake(), { capture: true, passive: true });
@@ -84,17 +85,24 @@ export class Sound<Name extends string> {
     return ctx;
   }
 
-  /** Fades the ambience in once there is both something to play and somewhere to play it. */
-  private surround() {
-    const { ctx, ambience } = this;
-    const buffer = ambience && this.buffers.get(ambience.name);
-    if (!ctx || !buffer) return;
-    const source = new AudioBufferSourceNode(ctx, { buffer, loop: true });
-    const level = new GainNode(ctx, { gain: 0 });
-    level.gain.setValueAtTime(0, ctx.currentTime);
-    level.gain.linearRampToValueAtTime(ambience.volume, ctx.currentTime + 2.5);
-    source.connect(level).connect(this.out);
-    source.start();
+  /** Mixes the background; what cannot play yet joins in later. */
+  surround(ambience = this.ambience) {
+    this.ambience = ambience;
+    const { ctx } = this;
+    if (!ctx) return;
+    for (const [name, volume] of Object.entries(ambience) as [Name, number][]) {
+      let level = this.loops.get(name);
+      const buffer = this.buffers.get(name);
+      if (!level) {
+        if (!buffer) continue;
+        level = new GainNode(ctx, { gain: 0 });
+        const source = new AudioBufferSourceNode(ctx, { buffer, loop: true });
+        source.connect(level).connect(this.out);
+        source.start();
+        this.loops.set(name, level);
+      }
+      level.gain.setTargetAtTime(volume, ctx.currentTime, 0.7);
+    }
   }
 }
 

@@ -541,6 +541,11 @@
   background: #ffffff40;
 }
 
+/* After a golden house the doubled multipliers stay golden until the round ends. */
+.boosted .ladder li {
+  color: #ffd83d;
+}
+
 /* Messages and pop-ups */
 .toast {
   position: absolute;
@@ -737,6 +742,7 @@
 
   .icon img {
     width: 20px;
+    height: 20px;
     margin: auto;
   }
 

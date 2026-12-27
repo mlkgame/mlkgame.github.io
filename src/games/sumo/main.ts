@@ -1,18 +1,20 @@
 import '../../site/style.css';
 import './game.css';
 import { mountHeader } from '../../site/header';
+import { secureRandom } from '../../engine/math';
 import { CrashRound } from '../../engine/round';
 import { Sound } from '../../engine/sound';
-import { BET, DIFFICULTIES, START_BALANCE } from './config';
+import { BET, BONUS, DIFFICULTIES, START_BALANCE } from './config';
 import { Hud } from './hud';
 import { SumoScene } from './scene';
 import { pitchOf, type SoundName } from './sounds';
 
 mountHeader('../../');
 
-const round = new CrashRound(START_BALANCE, BET.start, DIFFICULTIES[1]!);
+const round = new CrashRound(START_BALANCE, BET.start, DIFFICULTIES[1]!, secureRandom, BONUS);
 const scene = new SumoScene();
-const sound = new Sound<SoundName>(new Worker(new URL('./sounds.worker.ts', import.meta.url), { type: 'module' }), { name: 'yard', volume: 0.22 });
+const sound = new Sound<SoundName>(new Worker(new URL('./sounds.worker.ts', import.meta.url), { type: 'module' }), { yard: 0.22, storm: 0 });
+scene.onWeather = (storm, space) => sound.surround({ yard: 0.22 * (1 - storm) * (1 - space), storm: 0.34 * storm });
 scene.onSound = (name, step) => {
   // The same clip never sounds quite the same twice.
   const rate = 0.96 + Math.random() * 0.08;
@@ -21,6 +23,8 @@ scene.onSound = (name, step) => {
     sound.play('note', { rate: pitchOf(step), delay: 0.05, volume: 0.5, echo: 0.4 });
   } else if (name === 'pop') sound.play('pop', { rate: 1 + step * 0.09, volume: 0.6 });
   else if (name === 'crane') sound.play('crane', { rate, volume: 0.35 });
+  else if (name === 'bonus') sound.play('bonus', { echo: 0.35 });
+  else if (name === 'golden') sound.play('golden', { volume: 0.8, echo: 0.4 });
   else if (name === 'crash') sound.play('crash', { rate, volume: 1.15 });
   else sound.play(name, { rate, volume: 0.55 });
 };
@@ -29,8 +33,13 @@ const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const hud = new Hud(round, { go, cashOut, setSound: (on) => (sound.enabled = on), setStill: (on) => (scene.still = on) }, still, sound.enabled);
 scene.still = still;
 
-/** ?crash=3 makes the third drop fail: for showing the collapse without waiting for luck. */
-const forced = Number(new URLSearchParams(location.search).get('crash')) || undefined;
+/**
+ * For showing things without waiting for luck: ?crash=3 makes the third drop fail (?crash=99 never fails),
+ * ?gold=2 makes the second house golden.
+ */
+const asked = (name: string) => Number(new URLSearchParams(location.search).get(name)) || undefined;
+const forced = asked('crash');
+round.forceGoldenAt = asked('gold');
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 async function go() {
@@ -38,12 +47,20 @@ async function go() {
   const drop = round.drop(forced);
   hud.lock(true);
   // With animation off a drop takes no time: the pause keeps a double click from being two drops.
-  await Promise.all([scene.drop(drop.step, drop.landed), pause(300)]);
+  await Promise.all([scene.drop(drop), pause(300)]);
   const reached = round.multipliers[drop.step - 1]!;
+  const boosted = round.boost > 1;
   const result = round.settle();
   if (drop.landed) {
-    scene.showMultiplier(drop.step, reached);
+    if (drop.golden) {
+      // The ladder runs up first, then doubles while the sign is on.
+      hud.climb(drop.step);
+      hud.boost();
+      await scene.showBonus(drop.step);
+    }
+    scene.showMultiplier(drop.step, drop.golden ? reached * round.bonus.times : reached, boosted || drop.golden);
     hud.climb(drop.step);
+    if (drop.goldenNext) hud.tell('A golden house is on the crane. It doubles the multiplier if it lands.');
   }
   if (result) await end(drop.step, result.payout);
   hud.lock(false);

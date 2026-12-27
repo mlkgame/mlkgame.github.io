@@ -15,7 +15,7 @@ import shineGo from '../../site/icons/shine-go.svg';
 import up from '../../site/icons/ladder-up.svg';
 import user from '../../site/icons/user.svg';
 import logo from '../../site/img/logo-sumo-stack.webp';
-import { BET, DIFFICULTIES, TOP_UP } from './config';
+import { BET, BONUS, DIFFICULTIES, TOP_UP } from './config';
 
 /** Rungs shown from the knob up, and the distance between them in pixels. */
 const ROWS = 5;
@@ -69,14 +69,15 @@ export class Hud {
           <li>Choose your bet and difficulty.</li>
           <li>Press GO. The crane drops a house on the tower.</li>
           <li>Every house that lands raises the multiplier.</li>
+          <li>Now and then a <strong>golden house</strong> hangs on the crane: if it lands, the multiplier doubles.</li>
           <li>Press Cash out between drops to win your bet times the multiplier.</li>
           <li>If a house falls, the round ends and the bet is lost.</li>
         </ol>
         <table>
           <thead><tr><th>Difficulty</th><th>Floors</th><th>Lands</th><th>Top win</th></tr></thead>
-          <tbody>${DIFFICULTIES.map((d) => `<tr><td>${d.label}</td><td>${d.steps}</td><td>${Math.round(d.land * 100)}%</td><td>x${ladder(d).at(-1)!.toFixed(2)}</td></tr>`).join('')}</tbody>
+          <tbody>${DIFFICULTIES.map((d) => `<tr><td>${d.label}</td><td>${d.steps}</td><td>${Math.round(d.land * 100)}%</td><td>x${ladder(d, BONUS).at(-1)!.toFixed(2)}</td></tr>`).join('')}</tbody>
         </table>
-        <p>Lands is the chance that one drop holds. The top floor pays out by itself. Average return: ${(RTP * 100).toFixed(1)}%.</p>
+        <p>Lands is the chance that one drop holds. Top win is without golden houses; about one drop in ${Math.round(1 / BONUS.chance)} brings one, never the first. The top floor pays out by itself. Average return: ${(RTP * 100).toFixed(1)}%.</p>
         <p>This is a demo with play money.</p>
       </div>
       <div class="sheet" data-sheet="settings" hidden>
@@ -186,6 +187,20 @@ export class Hud {
     if (floor) gsap.fromTo(this.el('.knob img'), { scale: 1.45 }, { scale: 1, duration: 0.5, ease: 'back.out(3)', overwrite: true });
   }
 
+  /** The multipliers have doubled: they and the prize flare up. */
+  boost() {
+    this.render();
+    if (this.still) return;
+    for (const el of [this.el('[data-ladder]'), this.el('[data-cash]')]) {
+      el.animate([{ filter: 'brightness(1)' }, { filter: 'brightness(2.2)', scale: 1.1, offset: 0.2 }, { filter: 'brightness(1)' }], { duration: 900, easing: 'ease-out' });
+    }
+  }
+
+  /** Says something to those who cannot see the scene. */
+  tell(text: string) {
+    this.el('[data-toast]').textContent = text;
+  }
+
   render() {
     const { round, locked } = this;
     const idle = round.phase === 'idle' && !locked;
@@ -225,8 +240,12 @@ export class Hud {
 
   private renderLadder() {
     const { multipliers, difficulty } = this.round;
-    if (this.rungsFor !== difficulty.id) {
-      this.rungsFor = difficulty.id;
+    const ladderId = `${difficulty.id} ${this.round.boost}`;
+    // A finished round keeps its numbers on show until the tower is taken down.
+    const showing = this.round.phase === 'idle' && this.floor > 0;
+    if (this.rungsFor !== ladderId && !showing) {
+      this.rungsFor = ladderId;
+      this.root.classList.toggle('boosted', this.round.boost > 1);
       this.el('[data-ladder]').innerHTML = multipliers.map((m) => `<li><small>x</small> ${m.toFixed(2)}</li>`).join('');
       this.el('[data-dots]').innerHTML = '<i></i>'.repeat(multipliers.length);
       const labels = this.root.querySelectorAll<HTMLElement>('[data-ladder] li');

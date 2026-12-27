@@ -1,10 +1,14 @@
-import { drawCrash, ladder, secureRandom, type Difficulty, type Random } from './math';
+import { type Bonus, drawCrash, ladder, NO_BONUS, secureRandom, type Difficulty, type Random } from './math';
 
 export type Phase = 'idle' | 'dropping' | 'waiting';
 
 export interface Drop {
   step: number;
   landed: boolean;
+  /** This drop carries the bonus. */
+  golden: boolean;
+  /** The one after it will. */
+  goldenNext: boolean;
 }
 
 export interface RoundResult {
@@ -19,6 +23,12 @@ export interface RoundResult {
 export class CrashRound {
   phase: Phase = 'idle';
   step = 0;
+  /** What the bonuses of this round have multiplied the ladder by. */
+  boost = 1;
+  /** The next drop carries the bonus. */
+  golden = false;
+  /** Makes this drop golden whatever the odds say: for showing it. */
+  forceGoldenAt?: number;
   private crashAt = Infinity;
   private pending: Drop | null = null;
 
@@ -27,10 +37,11 @@ export class CrashRound {
     public bet: number,
     public difficulty: Difficulty,
     private random: Random = secureRandom,
+    readonly bonus: Bonus = NO_BONUS,
   ) {}
 
   get multipliers() {
-    return ladder(this.difficulty);
+    return ladder(this.difficulty, this.bonus).map((m) => Math.round(m * this.boost * 100) / 100);
   }
 
   get multiplier() {
@@ -55,16 +66,21 @@ export class CrashRound {
     }
     this.phase = 'dropping';
     const step = this.step + 1;
-    this.pending = { step, landed: step !== this.crashAt };
+    const landed = step !== this.crashAt;
+    const more = landed && step < this.difficulty.steps;
+    const goldenNext = more && (step + 1 === this.forceGoldenAt || this.random() < this.bonus.chance);
+    this.pending = { step, landed, golden: this.golden, goldenNext };
     return this.pending;
   }
 
   /** Applies the drop once its animation has played. */
   settle(): RoundResult | null {
     if (!this.pending) throw new Error('Nothing to settle');
-    const { step, landed } = this.pending;
+    const { step, landed, golden, goldenNext } = this.pending;
     this.pending = null;
     if (!landed) return this.finish(0);
+    if (golden) this.boost *= this.bonus.times;
+    this.golden = goldenNext;
     this.step = step;
     this.phase = 'waiting';
     return step === this.difficulty.steps ? this.cashOut() : null;
@@ -80,6 +96,8 @@ export class CrashRound {
     this.balance += payout;
     this.phase = 'idle';
     this.step = 0;
+    this.boost = 1;
+    this.golden = false;
     return result;
   }
 }

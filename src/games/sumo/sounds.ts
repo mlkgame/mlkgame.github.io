@@ -29,7 +29,7 @@ export function pitchOf(step: number) {
   return 2 ** (Math.floor(i / 5) + SCALE[i % 5]! / 12);
 }
 
-export type SoundName = 'click' | 'release' | 'land' | 'note' | 'crash' | 'win' | 'pop' | 'stomp' | 'crane' | 'yard';
+export type SoundName = 'click' | 'release' | 'land' | 'note' | 'crash' | 'win' | 'pop' | 'stomp' | 'crane' | 'golden' | 'bonus' | 'yard' | 'storm';
 
 export const SOUNDS: Record<SoundName, () => Clip> = {
   /** Two sticks of hard wood, for the small buttons. */
@@ -112,6 +112,34 @@ export const SOUNDS: Record<SoundName, () => Clip> = {
     return clip.finish(0.35);
   },
 
+  /** A golden house has come up on the crane: a shimmer of small bells. */
+  golden: () => {
+    const clip = new Clip(2, 37);
+    [12, 16, 19, 24, 28, 31, 36].forEach((n, i) => clip.strike({ at: i * 0.07, modes: [1, 2.76, 5.4].map((m) => D4 * 2 ** (n / 12) * m), volume: 0.3 + i * 0.03, decay: 0.32 }));
+    return clip.finish(0.45, 1);
+  },
+
+  /** It has landed: a gong, drums and a fanfare that climbs twice. */
+  bonus: () => {
+    const clip = new Clip(3.4, 43);
+    drum(clip, 0, 0.9);
+    clip.strike({ modes: [146.8, 221, 311, 437, 622, 941], volume: 0.5, attack: 0.02, decay: 0.9 });
+    for (const [start, up] of [[0.06, 0], [0.5, 12]] as const) {
+      [0, 4, 7, 12, 16].forEach((n, i) => {
+        const freq = D4 * 2 ** ((n + up) / 12);
+        clip.pluck({ at: start + i * 0.07, freq, volume: 0.6, decay: 0.6 });
+        clip.strike({ at: start + i * 0.07, modes: [freq * 2, freq * 5.52], volume: 0.16, decay: 0.28 });
+      });
+    }
+    drum(clip, 0.44, 0.5, 88);
+    drum(clip, 0.86, 0.8);
+    for (let i = 0; i < 46; i++) {
+      const at = 0.85 + clip.between(0, 1.3);
+      clip.tone({ at, freq: 2349 * 2 ** ((SCALE[Math.floor(clip.random() * 5)]! + (i % 2) * 12) / 12), volume: 0.1 * (2.3 - at), decay: 0.08 });
+    }
+    return clip.finish(0.85);
+  },
+
   /** The yard at dusk: wind over the walls and the fires in their bowls. */
   yard: () => {
     const clip = new Clip(17, 31);
@@ -129,5 +157,21 @@ export const SOUNDS: Record<SoundName, () => Clip> = {
       clip.noise({ at, pass: 'band', freq: clip.between(1200, 4200), q: 1.5, volume: 3 * clip.random() ** 3 + 0.15, decay: clip.between(0.002, 0.009) });
     }
     return clip.loop(1.5, 0.5);
+  },
+
+  /** The blizzard: wind that howls and whistles around the tower. */
+  storm: () => {
+    const clip = new Clip(13.5, 47);
+    const roar = filter('low', 0.8);
+    const howl = filter('band', 9);
+    const whistle = filter('band', 14);
+    const { data } = clip;
+    for (let i = 0; i < data.length; i++) {
+      const t = i / RATE;
+      const gust = 0.6 + 0.25 * Math.sin(t * 1.05) + 0.15 * Math.sin(t * 2.6 + 2);
+      const air = clip.random() * 2 - 1;
+      data[i] = roar(air, 220 + 520 * gust) * gust + howl(air, 330 + 210 * gust) * 1.5 * gust + whistle(air, 830 + 420 * gust + 40 * Math.sin(t * 7)) * 0.9 * gust ** 3;
+    }
+    return clip.loop(1.5, 0.6);
   },
 };

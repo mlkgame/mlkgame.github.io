@@ -59,3 +59,68 @@ export const shard = (color: string) =>
     c.lineTo(5, 16);
     c.fill();
   });
+
+/** Beams of light from one point, fading outwards. White, so it can be tinted. */
+export const rays = () =>
+  draw(512, 512, (c) => {
+    c.translate(256, 256);
+    const g = c.createRadialGradient(0, 0, 20, 0, 0, 256);
+    g.addColorStop(0, 'rgba(255,255,255,.9)');
+    g.addColorStop(0.45, 'rgba(255,255,255,.38)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = g;
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2;
+      const half = i % 2 ? 0.07 : 0.12;
+      c.beginPath();
+      c.moveTo(0, 0);
+      c.arc(0, 0, 256, a - half, a + half);
+      c.fill();
+    }
+  });
+
+/** A soft vertical band: the glint that runs across shiny things. */
+export const sweep = () =>
+  draw(64, 4, (c) => {
+    const g = c.createLinearGradient(0, 0, 64, 0);
+    g.addColorStop(0, 'rgba(255,250,225,0)');
+    g.addColorStop(0.42, 'rgba(255,250,225,.55)');
+    g.addColorStop(0.5, 'rgba(255,255,255,1)');
+    g.addColorStop(0.58, 'rgba(255,250,225,.55)');
+    g.addColorStop(1, 'rgba(255,250,225,0)');
+    c.fillStyle = g;
+    c.fillRect(0, 0, 64, 4);
+  });
+
+/** A four-pointed twinkle. */
+export const twinkle = () =>
+  draw(64, 64, (c) => {
+    c.translate(32, 32);
+    c.fillStyle = '#fff';
+    c.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const r = i % 2 ? 4 : 31;
+      c.lineTo(Math.cos((i * Math.PI) / 4) * r, Math.sin((i * Math.PI) / 4) * r);
+    }
+    c.fill();
+  });
+
+/** A snowflake flying too fast to be round. */
+export const streak = () =>
+  draw(96, 16, (c) => {
+    c.scale(6, 1);
+    const g = c.createRadialGradient(8, 8, 0, 8, 8, 8);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = g;
+    c.fillRect(0, 0, 16, 16);
+  });
+
+/** Colours one above the other; `stops` go from the top (0) to the bottom (1). */
+export const gradient = (stops: [at: number, color: string][]) =>
+  draw(4, 2048, (c) => {
+    const g = c.createLinearGradient(0, 0, 0, 2048);
+    for (const [at, color] of stops) g.addColorStop(at, color);
+    c.fillStyle = g;
+    c.fillRect(0, 0, 4, 2048);
+  });

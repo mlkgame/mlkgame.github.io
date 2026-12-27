@@ -1,13 +1,17 @@
 import gsap from 'gsap';
 import { Application, Assets, Container, Graphics, Sprite, Text, type Texture } from 'pixi.js';
 import { Particles } from '../../engine/particles';
-import { leaf, shard, softSpot, verticalFade } from '../../engine/textures';
-import { HOUSE, LAYERS, SCENE } from './config';
+import type { Drop } from '../../engine/round';
+import { leaf, shard, softSpot, twinkle, verticalFade } from '../../engine/textures';
+import { HOUSE, HOUSES, LAYERS, OVERLAP, RARE, SCENE } from './config';
+import { BonusBanner, GoldenLight } from './golden';
+import { type Hanging, PaintedHouse } from './house';
 import { Panda } from './panda';
+import { Sky, type View } from './sky';
 import { Wrestler } from './wrestler';
 
 const NIGHT = '#15172f';
-/** Bottom of the hanging house above the spot where it will land. */
+/** Bottom of a hanging house of HOUSE_HEIGHT above the spot where it will land. The hook holds them all by the roof, so taller ones reach lower. */
 const HANG = 165;
 const HOUSE_HEIGHT = 290;
 /** Room for the ropes above the hanging house. */
@@ -18,6 +22,8 @@ const ABOVE = HANG + HOUSE_HEIGHT + HEADROOM;
 const CABLE = 700;
 /** The hook, from the crane's pivot. The house rocks around it. */
 const HOOK = CABLE - HOUSE_HEIGHT - 78;
+/** Top of the house below the hook. */
+const ROOF = 78;
 /** The crane swings this far to each side, in radians, once every PERIOD seconds. */
 const SWING = 0.0975;
 const PERIOD = 2.7;
@@ -56,9 +62,15 @@ class Pendulum {
 }
 
 interface Lantern {
-  sprite: Sprite;
+  hanging: Hanging;
   house: Container;
   pendulum: Pendulum;
+}
+
+/** A house from the crane, with the light that comes with the golden one. */
+interface Floor {
+  house: PaintedHouse;
+  light?: GoldenLight;
 }
 
 const pick = <T>(items: T[]) => items[Math.floor(Math.random() * items.length)]!;
@@ -72,7 +84,10 @@ export class SumoScene {
   controls = () => 92;
 
   /** Called on the frame something can be heard. `step` is the floor it happens on. */
-  onSound?: (name: 'release' | 'land' | 'crash' | 'pop' | 'stomp' | 'crane', step: number) => void;
+  onSound?: (name: 'release' | 'land' | 'crash' | 'pop' | 'stomp' | 'crane' | 'golden' | 'bonus', step: number) => void;
+
+  /** Called now and then with the strength of the blizzard and of space, from 0 to 1. */
+  onWeather?: (storm: number, space: number) => void;
 
   /** Everything painted: moves with the camera. Units are scene.png pixels. */
   private world = new Container();
@@ -83,7 +98,7 @@ export class SumoScene {
   /** Hook, ropes and house: rocks on the crane's cable. */
   private load = new Container();
   private loadPendulum = new Pendulum(420, 1.1);
-  private hanging: Container | null = null;
+  private hanging: Floor | null = null;
   /** Resolves once the crane holds the next house and is in place. */
   private loaded: Promise<unknown> = Promise.resolve();
   /** The floor the crane is hanging over. */
@@ -97,14 +112,21 @@ export class SumoScene {
   private tagValue!: Text;
   private flash = new Graphics();
   /** Landed houses from the bottom up; `x` is where each stands when the tower is still. */
-  private houses: { view: Container; x: number }[] = [];
+  private houses: { view: PaintedHouse; x: number }[] = [];
+  /** How far above the first landing spot each floor begins; the last one is where the next house will stand. */
+  private levels = [0];
+  private painted: Floor[] = [];
+  private lastArt = '';
+  private sky!: Sky;
+  private banner!: BonusBanner;
+  private star!: Texture;
+  private weatherIn = 0;
   /** Tower height in floors, eased so that a new floor does not jolt the sway. */
   private tall = 0;
   private lanterns: Lantern[] = [];
   private swinging: { sprite: Sprite; angle: number; seed: number }[] = [];
 
   private spot!: Texture;
-  private houseArt!: Texture[];
   private leaves!: Texture[];
   private shards!: Texture[];
 
@@ -151,7 +173,7 @@ export class SumoScene {
     await Assets.init({ basePath: assets, manifest: assets + 'manifest.json', texturePreference: { resolution: large ? 2 : 1 } });
     await Assets.loadBundle('sumo');
     this.spot = softSpot();
-    this.houseArt = [this.art('house')!, ...this.variants('house', () => [])];
+    this.star = twinkle();
     this.leaves = this.variants('leaf', () => [leaf()]);
     this.shards = this.variants('shard', () => ['#8e1f1a', '#39414f', '#5a3423', '#d9a441'].map(shard));
 
@@ -203,12 +225,11 @@ export class SumoScene {
       dusk.rotation = x ? Math.PI / 2 : -Math.PI / 2;
     }
     this.world.addChild(this.backdrop());
-    const stars = new Graphics();
-    for (let i = 0; i < 420; i++) stars.circle(rand(0, width), rand(-6400, -260), rand(0.8, 2.6)).fill({ color: 0xfff1d6, alpha: rand(0.2, 0.9) });
-    this.world.addChild(stars);
+    this.sky = new Sky(this.spot, this.star);
+    this.world.addChild(this.sky.back);
     this.addLayers(this.world);
     this.addPanda();
-    for (let i = 0; i < 14; i++) this.addFog(rand(0, width), -600 - i * 420, rand(6, 11), 0.13, 0x6b5f9a);
+    for (let i = 0; i < 5; i++) this.addFog(rand(0, width), -500 - i * 380, rand(6, 11), 0.13, 0x6b5f9a);
     for (const x of [300, 900, 1500]) this.addFog(x, 830, 7, 0.16, 0xb9b0dc);
 
     for (const f of SCENE.fires) {
@@ -219,7 +240,7 @@ export class SumoScene {
 
     this.tower.position.set(centerX, towerY);
     // The house in the wrestler's hands covers the bottom edge of the first dropped one.
-    this.tower.addChild(this.makeHouse()).y = SCENE.handsY - towerY;
+    this.tower.addChild(this.makeOwnHouse()).y = SCENE.handsY - towerY;
     this.wrestler = new Wrestler(this.art('sumo')!, SCENE.sumo.width);
     this.wrestler.view.x = SCENE.sumo.x - centerX;
     this.wrestler.onStomp = (side) => {
@@ -243,8 +264,9 @@ export class SumoScene {
     this.tagX.text = 'x';
     this.tagX.y = -9;
     this.tag.visible = false;
-    this.world.addChild(this.back, this.crane, this.tower, this.front, this.tag);
-    this.flash.rect(0, 0, 1, 1).fill(0xff2a1a);
+    this.banner = new BonusBanner(this.spot);
+    this.world.addChild(this.back, this.crane, this.tower, this.sky.veil, this.front, this.tag, this.banner);
+    this.flash.rect(0, 0, 1, 1).fill(0xffffff);
     this.flash.alpha = 0;
     this.app.stage.addChild(this.world, this.flash);
   }
@@ -293,7 +315,7 @@ export class SumoScene {
     this.load.y = HOOK;
     this.load.addChild(
       new Graphics()
-        .moveTo(0, 8).lineTo(-140, CABLE - 235 - HOOK).moveTo(0, 8).lineTo(140, CABLE - 235 - HOOK).stroke({ width: 8, color: 0xd6a354 })
+        .moveTo(0, 8).lineTo(-140, ROOF + 95).moveTo(0, 8).lineTo(140, ROOF + 95).stroke({ width: 8, color: 0xd6a354 })
         .circle(0, 0, 13).stroke({ width: 8, color: 0x4a4140 }),
     );
     const hook = this.art('hook');
@@ -303,9 +325,9 @@ export class SumoScene {
     this.hangHouse();
   }
 
-  private hangHouse() {
-    this.hanging = this.load.addChild(this.makeHouse());
-    this.hanging.y = CABLE - HOOK;
+  private hangHouse(golden = false) {
+    this.hanging = this.makeHouse(golden);
+    this.load.addChild(this.hanging.house).y = ROOF + this.hanging.house.art.height;
   }
 
   private addLight(x: number, y: number, scale: number, base: number, tint: number) {
@@ -335,7 +357,8 @@ export class SumoScene {
     const t = this.time + offset;
     const gust = 0.55 + 0.45 * Math.sin(t * 0.43) * Math.sin(t * 0.17 + 1);
     if (this.still) return 0;
-    return gust * (Math.sin(t * 1.9) + 0.45 * Math.sin(t * 3.7) + 0.35);
+    const { storm, space } = this.sky;
+    return (1 + 1.5 * storm) * (1 - 0.85 * space) * gust * (Math.sin(t * 1.9) + 0.45 * Math.sin(t * 3.7) + 0.35);
   }
 
   private update(dt: number) {
@@ -354,6 +377,7 @@ export class SumoScene {
       const t = time + seed;
       sprite.alpha = base * (0.82 + 0.1 * Math.sin(t * 9.1) + 0.08 * Math.sin(t * 23.7) + 0.08 * Math.sin(t * 3.3));
     }
+    this.watchSky(flow);
     this.fog.forEach((f, i) => (f.x += Math.sin(time * 0.12 + i * 1.7) * 14 * flow));
 
     if (this.still) {
@@ -370,16 +394,33 @@ export class SumoScene {
     }
     this.swingCrane(dt);
     this.swingLanterns(dt);
+    this.moveHouses(dt);
 
     this.spawnAmbient(dt);
     this.back.update(dt);
     this.front.update(dt);
   }
 
+  /** What the frame shows, in scene units. */
+  private get view(): View {
+    const { viewScale, world, app } = this;
+    return { left: -world.x / viewScale, top: -world.y / viewScale, width: app.screen.width / viewScale, height: app.screen.height / viewScale };
+  }
+
+  private watchSky(flow: number) {
+    const { camera, sky } = this;
+    sky.update(camera.y - camera.look - this.cameraFor(1), this.view, flow, this.time, this.back, this.front);
+    this.weatherIn -= flow;
+    if (this.weatherIn > 0) return;
+    this.weatherIn = 0.25;
+    this.onWeather?.(sky.storm, sky.space);
+  }
+
   private spawnAmbient(dt: number) {
     if (this.still) return;
-    const top = this.camera.look - this.camera.y;
-    this.leafTimer -= dt;
+    const { top } = this.view;
+    // Maple leaves do not get as far as the snow.
+    this.leafTimer -= dt * (1 - this.sky.height);
     if (this.leafTimer <= 0) {
       this.leafTimer = rand(0.12, 0.4);
       const near = Math.random() < 0.3;
@@ -402,7 +443,8 @@ export class SumoScene {
   }
 
   private floorY(step: number) {
-    return SCENE.towerY - (step - 1) * SCENE.floor;
+    const { levels } = this;
+    return SCENE.towerY - levels[Math.min(step, levels.length) - 1]!;
   }
 
   /** Camera height that leaves room for the crane and the house hanging above floor `step`. */
@@ -441,17 +483,59 @@ export class SumoScene {
   private swingLanterns(dt: number) {
     this.lanterns = this.lanterns.filter((l) => !l.house.destroyed);
     if (!dt) return;
-    for (const { sprite, house, pendulum } of this.lanterns) {
-      const { x, y } = this.world.toLocal(sprite.position, house);
+    for (const { hanging, house, pendulum } of this.lanterns) {
+      const { x, y } = this.world.toLocal(hanging, house);
       const turn = house.parent === this.load ? this.crane.rotation + this.load.rotation + house.rotation : house.rotation;
       // A lantern hangs straight down whatever its house does.
-      sprite.rotation = (this.still ? pendulum.rest() : pendulum.step(x, y, this.wind(sprite.x * 0.002) * 3.2, dt)) - turn;
+      hanging.turn((this.still ? pendulum.rest() : pendulum.step(x, y, this.wind(hanging.x * 0.002) * 3.2, dt)) - turn);
     }
   }
 
-  private makeHouse() {
+  /** Bends the pictures of the houses in view and keeps the golden ones shining. */
+  private moveHouses(dt: number) {
+    this.painted = this.painted.filter(({ house }) => !house.destroyed);
+    const { view } = this;
+    for (const { house, light } of this.painted) {
+      const { x, y } = this.world.toLocal({ x: 0, y: -house.art.height / 2 }, house);
+      house.visible = y > view.top - 420 && y < view.top + view.height + 420;
+      if (!house.visible) continue;
+      house.update(this.time, this.wind(house.y * 0.001), this.still);
+      const glint = light?.update(this.still ? 0 : dt, this.still);
+      if (glint) this.twinkle(x, y, 5);
+    }
+  }
+
+  private twinkle(x: number, y: number, count: number) {
+    for (let i = 0; i < count; i++) {
+      this.front.spawn(this.star, {
+        x: x + rand(-230, 230), y: y + rand(-160, 130), vx: 0, vy: -12, life: rand(0.5, 1.1), scale: rand(0.4, 1), endScale: 0.1,
+        spin: rand(-1.5, 1.5), tint: 0xfff0b0, blend: 'add',
+      });
+    }
+  }
+
+  private makeHouse(golden: boolean): Floor {
+    const kind = golden ? 'golden' : Math.random() < RARE ? 'rare' : 'common';
+    // Never the same house twice in a row.
+    const art = pick(HOUSES.filter((h) => h.kind === kind && h.name !== this.lastArt));
+    this.lastArt = art.name;
+    const texture = this.art(`house_${art.name}`)!;
+    const house = new PaintedHouse(art, texture, this.spot);
+    for (const hanging of house.hanging) this.lanterns.push({ hanging, house, pendulum: new Pendulum(hanging.length * rand(0.75, 0.95), rand(1.7, 2.3)) });
+    const floor: Floor = { house };
+    if (golden) {
+      const light = (floor.light = new GoldenLight(texture, art.height, this.spot));
+      house.addChildAt(light.behind, 0);
+      house.addChild(light.over);
+    }
+    this.painted.push(floor);
+    return floor;
+  }
+
+  /** The house in the wrestler's hands, put together from its parts. */
+  private makeOwnHouse() {
     const house = new Container();
-    house.addChild(new Sprite({ texture: pick(this.houseArt), anchor: { x: 0.4964, y: 1 } }));
+    house.addChild(new Sprite({ texture: this.art('house')!, anchor: { x: 0.4964, y: 1 } }));
     const glow = new Sprite({ texture: this.spot, anchor: 0.5, y: -110, tint: 0xffb050, blendMode: 'add', alpha: 0.22 });
     glow.scale.set(4.4, 1.7);
     house.addChild(glow);
@@ -462,7 +546,8 @@ export class SumoScene {
     hang('house_cloth', HOUSE.cloth);
     for (const spot of HOUSE.lanterns) {
       const sprite = hang('house_lantern', spot);
-      if (sprite) this.lanterns.push({ sprite, house, pendulum: new Pendulum(rand(54, 66), rand(1.7, 2.3)) });
+      const hanging = sprite && { ...spot, length: 60, turn: (angle: number) => (sprite.rotation = angle) };
+      if (hanging) this.lanterns.push({ hanging, house, pendulum: new Pendulum(rand(54, 66), rand(1.7, 2.3)) });
     }
     return house;
   }
@@ -490,11 +575,12 @@ export class SumoScene {
   }
 
   /** Plays one drop: the crane lets go, and the house lands or brings the tower down. */
-  async drop(step: number, landed: boolean) {
+  async drop({ step, landed, goldenNext }: Drop) {
     await Promise.all([this.lookUp(), this.loaded]);
 
     // The house leaves the crane and falls in world space, behind the floor it lands on.
-    const house = this.hanging!;
+    const floor = this.hanging!;
+    const { house } = floor;
     const at = this.tower.toLocal(house.getGlobalPosition());
     house.rotation = this.crane.rotation + this.load.rotation;
     house.position.copyFrom(at);
@@ -508,31 +594,34 @@ export class SumoScene {
     // Without its weight the cable springs up.
     gsap.to(this.crane, { y: this.craneFor(step) - 620, duration: 0.45, ease: 'back.in(1.1)' });
 
-    if (landed) await this.land(house, step, at.x);
-    else await this.collapse(house, step, at.x);
+    if (landed) await this.land(floor, step, at.x, goldenNext);
+    else await this.collapse(floor, step, at.x);
   }
 
   /** Moves the crane and the camera to floor `step`, with a new house on the hook. */
-  private reload(step: number, delay = 0) {
+  private reload(step: number, delay = 0, golden = false) {
     this.next = step;
     const move = async () => {
       await gsap.to(this.crane, { duration: Math.max(0.01, delay) });
       this.crane.y = Math.min(this.crane.y, this.craneFor(step) - 560);
-      this.hangHouse();
+      this.hangHouse(golden);
       if (!this.still) this.onSound?.('crane', step);
+      if (golden) this.onSound?.('golden', step);
       await gsap.to(this.crane, { y: this.craneFor(step), duration: 0.65, ease: 'back.out(1.15)', overwrite: true });
     };
     this.loaded = move();
   }
 
-  private async land(house: Container, step: number, x: number) {
+  private async land({ house, light }: Floor, step: number, x: number, goldenNext: boolean) {
     const restX = Math.max(-14, Math.min(14, x * 0.25 + rand(-5, 5)));
-    const y = -(step - 1) * SCENE.floor;
+    const y = -this.levels[step - 1]!;
     await gsap.timeline()
       .to(house, { y, duration: 0.34, ease: 'power2.in' }, 0)
       .to(house, { x: restX, rotation: 0, duration: 0.34, ease: 'sine.in' }, 0);
     const floor = { view: house, x: restX };
     this.houses.push(floor);
+    this.levels.push(-y + house.art.height - OVERLAP);
+    light?.settle();
     this.swayTower(0);
     // Join the swaying tower from where the house touched it.
     gsap.from(floor, { x: 2 * restX - house.x, duration: 0.3, ease: 'sine.out' });
@@ -547,7 +636,7 @@ export class SumoScene {
       .to(house.scale, { x: 1.05, y: 0.92, duration: 0.07 })
       .to(house.scale, { x: 1, y: 1, duration: 0.45, ease: 'elastic.out(1, 0.4)' });
     gsap.fromTo(this.sway, { impulse: 1 }, { impulse: 0, duration: 1.1, ease: 'power2.out', overwrite: true });
-    this.reload(step + 1, 0.12);
+    this.reload(step + 1, 0.12, goldenNext);
     gsap.to(this.camera, { y: this.cameraFor(step + 1), duration: 0.7, delay: 0.08, ease: 'power2.inOut' });
   }
 
@@ -573,13 +662,14 @@ export class SumoScene {
     }
   }
 
-  private async collapse(house: Container, step: number, x: number) {
+  private async collapse({ house, light }: Floor, step: number, x: number) {
     const side = Math.sign(x) || 1;
-    const top = -(step - 1) * SCENE.floor;
+    const top = -this.levels[step - 1]!;
     this.tag.visible = false;
     await gsap.to(house, { y: top + 6, x: side * 135, rotation: side * 0.12, duration: 0.36, ease: 'power2.in' });
 
     this.onSound?.('crash', step);
+    light?.settle();
     if (!this.still) {
       this.wrestler.duck();
       this.panda.startle();
@@ -589,6 +679,7 @@ export class SumoScene {
     falling.forEach((h) => this.tower.addChild(h));
     this.reload(step, 0.5);
     this.debris(SCENE.centerX + side * 130, SCENE.towerY + top);
+    this.flash.tint = 0xff2a1a;
     if (!this.still) gsap.fromTo(this.flash, { alpha: 0.5 }, { alpha: 0, duration: 0.7 });
     this.impact(SCENE.centerX + side * 120, SCENE.towerY + top, 2.2);
 
@@ -619,12 +710,13 @@ export class SumoScene {
   }
 
   /** Multiplier sign that pops up beside the floor that just landed. */
-  showMultiplier(step: number, multiplier: number) {
+  showMultiplier(step: number, multiplier: number, boosted = false) {
     const visible = this.app.screen.width / this.viewScale / 2;
     this.tagValue.text = multiplier.toFixed(2);
+    for (const text of [this.tagX, this.tagValue]) text.style.fill = boosted ? '#ffd83d' : '#fff';
     this.tagValue.x = this.tagX.width - 4;
     this.tag.pivot.set(this.tag.width / 2, -this.tagValue.height / 2);
-    this.tag.position.set(SCENE.centerX + Math.min(320, visible - 150), this.floorY(step) - 285);
+    this.tag.position.set(SCENE.centerX + Math.min(320, visible - 150), this.floorY(step + 1) - 34);
     this.tag.rotation = 0.206;
     this.tag.visible = true;
     this.beat();
@@ -638,6 +730,41 @@ export class SumoScene {
     if (this.still) return;
     gsap.fromTo(scale, { x: 0.2, y: 0.2 }, { x: 1, y: 1, duration: 0.5, ease: 'back.out(2.6)' });
     gsap.to(scale, { x: 1.13, y: 1.13, duration: 0.42, delay: 0.5, ease: 'sine.inOut', repeat: -1, yoyo: true });
+  }
+
+  /** A golden house has landed: everything lights up, and x2 fills the view. */
+  async showBonus(step: number) {
+    const { banner, still } = this;
+    this.onSound?.('bonus', step);
+    this.tag.visible = false;
+    const y = this.floorY(step + 1) + 60;
+    banner.position.set(SCENE.centerX, y);
+    banner.visible = true;
+    banner.alpha = 1;
+    banner.words.scale.set(1);
+    if (still) {
+      // Nothing moves, but the sign has to be there long enough to read.
+      await new Promise((done) => setTimeout(done, 1100));
+      banner.visible = false;
+      return;
+    }
+    this.wrestler.cheer();
+    this.panda.cheer();
+    this.flash.tint = 0xffd257;
+    gsap.fromTo(this.flash, { alpha: 0.6 }, { alpha: 0, duration: 0.8 });
+    gsap.fromTo(this.camera, { shake: 10 }, { shake: 0, duration: 0.6, overwrite: 'auto' });
+    for (const [delay, side] of [[0, 0], [0.28, -1], [0.5, 1]] as const) {
+      gsap.delayedCall(delay, () => {
+        this.burst(SCENE.centerX + side * 230, y - Math.abs(side) * 90, 60, 820);
+        this.twinkle(SCENE.centerX + side * 160, y, 12);
+      });
+    }
+    await gsap.timeline()
+      .fromTo(banner.light, { rotation: -0.3, alpha: 0 }, { rotation: 0.6, alpha: 0.85, duration: 1.7, ease: 'power1.out' }, 0)
+      .fromTo(banner.words.scale, { x: 2.6, y: 2.6 }, { x: 1, y: 1, duration: 0.42, ease: 'back.out(2.2)' }, 0)
+      .to(banner.words.scale, { x: 1.12, y: 1.12, duration: 0.2, ease: 'sine.inOut', repeat: 3, yoyo: true }, 0.5)
+      .to(banner, { alpha: 0, duration: 0.25 }, 1.45);
+    banner.visible = false;
   }
 
   /** The prize: fireworks at the top while the houses go one by one, before the camera moves down. */
@@ -682,12 +809,21 @@ export class SumoScene {
   /** Clears the tower and brings the crane and the camera back to the wrestler. */
   async reset() {
     await this.loaded;
+    // A golden house left on the crane belonged to the round that is over.
+    if (this.hanging?.light) {
+      const { house } = this.hanging;
+      const { x, y } = this.world.toLocal({ x: 0, y: -house.art.height / 2 }, house);
+      if (!this.still) this.twinkle(x, y, 26);
+      house.destroy({ children: true });
+      this.hangHouse();
+    }
     const old = this.houses.splice(0).map((h) => h.view);
     this.tag.visible = false;
     gsap.killTweensOf(this.tag.scale);
     const way = this.camera.y - this.cameraFor(1);
     const move = { duration: Math.min(1.6, 0.6 + way / 4000), ease: 'power2.inOut' };
     this.next = 1;
+    this.levels = [0];
     await gsap.timeline()
       .to(this.camera, { y: this.cameraFor(1), look: 0, ...move }, 0)
       .to(this.crane, { y: this.craneFor(1), ...move }, 0)
