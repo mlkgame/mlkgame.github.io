@@ -1,6 +1,7 @@
 @import '@fontsource/bungee/latin-400.css';
 
 .game {
+  container-type: inline-size;
   padding-bottom: 40px;
 }
 
@@ -36,7 +37,9 @@
 
 .frame {
   position: relative;
-  height: 660px;
+  /* The proportions of the design, as long as the frame fits the window under the header. */
+  height: clamp(560px, 100svh - 166px, 952px);
+  max-height: max(560px, 63.46cqw);
   overflow: hidden;
   border-radius: 30px;
   background: #15172f;
@@ -54,6 +57,7 @@
 
 .frame:fullscreen {
   height: 100%;
+  max-height: none;
   border-radius: 0;
 }
 
@@ -659,6 +663,7 @@
 
   .frame {
     height: max(560px, 100svh - 170px);
+    max-height: none;
     border-radius: 22px;
   }
 

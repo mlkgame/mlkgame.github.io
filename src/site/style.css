@@ -72,7 +72,7 @@ img {
 }
 
 .wrap {
-  width: min(1040px, 100% - var(--gutter) * 2);
+  width: min(1500px, 100% - var(--gutter) * 2);
   margin-inline: auto;
 }
 
@@ -149,7 +149,7 @@ img {
 /* Catalogue */
 .games {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
   gap: 16px;
   padding-block: 16px 80px;
 }

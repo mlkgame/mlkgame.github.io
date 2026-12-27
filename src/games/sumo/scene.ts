@@ -3,6 +3,7 @@ import { Application, Assets, Container, Graphics, Sprite, Text, type Texture } 
 import { Particles } from '../../engine/particles';
 import { leaf, shard, softSpot, verticalFade } from '../../engine/textures';
 import { HOUSE, LAYERS, SCENE } from './config';
+import { Wrestler } from './wrestler';
 
 const NIGHT = '#15172f';
 /** Bottom of the hanging house above the spot where it will land. */
@@ -75,6 +76,7 @@ export class SumoScene {
   /** Everything painted: moves with the camera. Units are scene.png pixels. */
   private world = new Container();
   private tower = new Container();
+  private wrestler!: Wrestler;
   private crane = new Container();
   /** Hook, ropes and house: rocks on the crane's cable. */
   private load = new Container();
@@ -110,6 +112,8 @@ export class SumoScene {
   private time = 0;
   private leafTimer = 0;
   private viewScale = 1;
+  /** The round has ended with a prize. */
+  private won = false;
 
   /** Animation off: nothing sways, flickers or flies, and houses are simply there. */
   get still() {
@@ -165,13 +169,12 @@ export class SumoScene {
     return found.length ? found : standIn();
   }
 
-  private addLayers() {
+  private addLayers(to: Container) {
     const { width, height } = SCENE;
-    if (!this.art('yard')) this.world.addChild(new Sprite({ texture: this.art('scene')!, width, height }));
     for (const { name, swing } of LAYERS) {
       const texture = this.art(name);
       if (!texture) continue;
-      const sprite = this.world.addChild(new Sprite({ texture }));
+      const sprite = to.addChild(new Sprite({ texture }));
       // The sky is taller than the scene: it lines up with the bottom edge.
       sprite.scale.set(width / texture.width);
       if (name === 'sky') sprite.y = height - sprite.height;
@@ -185,25 +188,24 @@ export class SumoScene {
 
   private build() {
     const { width, height, centerX, towerY } = SCENE;
-    const scene = this.art('scene')!;
-    const sky = new Graphics().rect(-width, -9000, width * 3, 9000).fill(NIGHT);
-    this.world.addChild(sky);
-    // A flat painting ends at y = 0; its mirror image fades into the night sky above it.
-    if (!this.art('sky')) {
-      const mirror = new Sprite({ texture: scene, width, height });
-      mirror.scale.y *= -1;
-      const fade = new Sprite({ texture: verticalFade(NIGHT, 'rgba(21,23,47,0)'), x: 0, y: -230, width, height: 230 });
-      this.world.addChild(mirror, new Graphics().rect(0, -height, width, height - 230).fill(NIGHT), fade);
+    this.world.addChild(new Graphics().rect(-width, -9000, width * 3, 9000).fill(NIGHT));
+    // Frames wider than the painting see its reflection sink into the dark on both sides.
+    for (const x of [0, width * 2]) {
+      const side = this.world.addChild(this.backdrop());
+      side.x = x;
+      side.scale.x = -1;
     }
+    for (const x of [0, width]) {
+      const dusk = this.world.addChild(new Sprite({ texture: verticalFade(NIGHT, 'rgba(21,23,47,0)'), anchor: { x: 0.5, y: 1 }, x, y: height / 2 }));
+      dusk.setSize(height * 3, 1300);
+      dusk.rotation = x ? Math.PI / 2 : -Math.PI / 2;
+    }
+    this.world.addChild(this.backdrop());
     const stars = new Graphics();
     for (let i = 0; i < 420; i++) stars.circle(rand(0, width), rand(-6400, -260), rand(0.8, 2.6)).fill({ color: 0xfff1d6, alpha: rand(0.2, 0.9) });
-
     this.world.addChild(stars);
-    // Phones see a little below the painting: the pavement goes on as its own reflection.
-    const floor = this.world.addChild(new Sprite({ texture: this.art('yard') ?? scene, y: height * 2, width, height, tint: 0x9a94a8 }));
-    floor.scale.y *= -1;
+    this.addLayers(this.world);
     for (let i = 0; i < 14; i++) this.addFog(rand(0, width), -600 - i * 420, rand(6, 11), 0.13, 0x6b5f9a);
-    this.addLayers();
     for (const x of [300, 900, 1500]) this.addFog(x, 830, 7, 0.16, 0xb9b0dc);
 
     for (const f of SCENE.fires) {
@@ -215,6 +217,14 @@ export class SumoScene {
     this.tower.position.set(centerX, towerY);
     // The house in the wrestler's hands covers the bottom edge of the first dropped one.
     this.tower.addChild(this.makeHouse()).y = SCENE.handsY - towerY;
+    this.wrestler = new Wrestler(this.art('sumo')!, SCENE.sumo.width);
+    this.wrestler.view.x = SCENE.sumo.x - centerX;
+    this.wrestler.onStomp = (side) => this.dust(centerX + side * 165, SCENE.feetY, 0.5);
+    this.tower.addChild(this.wrestler.view);
+    this.standWrestler();
+    const shadow = new Sprite({ texture: this.spot, anchor: 0.5, x: SCENE.sumo.x + SCENE.sumo.width / 2, y: SCENE.feetY - 2, tint: 0, alpha: 0.75 });
+    shadow.scale.set(3.6, 0.26);
+    this.world.addChild(shadow);
     this.buildCrane();
     const sign = (fontSize: number) =>
       new Text({
@@ -231,6 +241,33 @@ export class SumoScene {
     this.flash.rect(0, 0, 1, 1).fill(0xff2a1a);
     this.flash.alpha = 0;
     this.app.stage.addChild(this.world, this.flash);
+  }
+
+  /** The painting with what continues it: the night sky above and the wet pavement below. */
+  private backdrop() {
+    const { width, height } = SCENE;
+    const scene = this.art('scene')!;
+    const all = new Container();
+    // A flat painting ends at y = 0; its mirror image fades into the night sky above it.
+    if (!this.art('sky')) {
+      const mirror = new Sprite({ texture: scene, width, height });
+      mirror.scale.y *= -1;
+      const fade = new Sprite({ texture: verticalFade(NIGHT, 'rgba(21,23,47,0)'), x: 0, y: -230, width, height: 230 });
+      all.addChild(mirror, new Graphics().rect(0, -height, width, height - 230).fill(NIGHT), fade);
+    }
+    // Phones see a little below the painting: the pavement goes on as its own reflection.
+    const floor = new Sprite({ texture: this.art('yard') ?? scene, y: height * 2, width, height, tint: 0x9a94a8 });
+    floor.scale.y *= -1;
+    all.addChild(floor);
+    if (!this.art('yard')) all.addChild(new Sprite({ texture: scene, width, height }));
+    return all;
+  }
+
+  /** The palms carry the whole tower, so it follows them while the feet stay where they are. */
+  private standWrestler() {
+    const { dip, view } = this.wrestler;
+    this.tower.y = SCENE.towerY + dip;
+    view.y = SCENE.sumo.y - this.tower.y;
   }
 
   private buildCrane() {
@@ -267,9 +304,9 @@ export class SumoScene {
 
   private layout() {
     const { width, height } = this.app.screen;
-    // The crane at the top, the wrestler's feet just above the controls.
-    const span = SCENE.feetY - this.floorY(1) + ABOVE;
-    this.viewScale = Math.max((height - this.controls()) / span, width / SCENE.width);
+    // The crane at the top, the wrestler and the edge of his podium just above the controls.
+    const span = SCENE.feetY + 40 - this.floorY(1) + ABOVE;
+    this.viewScale = (height - this.controls()) / span;
     this.world.scale.set(this.viewScale);
     this.flash.scale.set(width, height);
     gsap.killTweensOf(this.camera, 'y');
@@ -302,6 +339,9 @@ export class SumoScene {
     }
     this.fog.forEach((f, i) => (f.x += Math.sin(time * 0.12 + i * 1.7) * 14 * flow));
 
+    if (this.still) this.wrestler.rest();
+    else this.wrestler.update(dt, this.wind(0), this.houses.length);
+    this.standWrestler();
     this.swayTower(dt);
     for (const { sprite, angle, seed } of this.swinging) {
       sprite.rotation = angle * this.wind(seed * 0.12);
@@ -438,6 +478,7 @@ export class SumoScene {
     house.position.copyFrom(at);
     this.tower.addChildAt(house, 0);
     this.hanging = null;
+    if (!this.still) this.wrestler.brace();
     // Without its weight the cable springs up.
     gsap.to(this.crane, { y: this.craneFor(step) - 620, duration: 0.45, ease: 'back.in(1.1)' });
 
@@ -469,6 +510,7 @@ export class SumoScene {
     // Join the swaying tower from where the house touched it.
     gsap.from(floor, { x: 2 * restX - house.x, duration: 0.3, ease: 'sine.out' });
     this.onImpact?.(true);
+    if (!this.still) this.wrestler.hit(step);
     for (const l of this.lanterns) l.pendulum.speed += rand(-1, 1) * (l.house === house ? 7 : l.house.parent === this.tower ? 2.5 : 0);
     this.impact(SCENE.centerX + restX, this.floorY(step), 1);
     gsap.timeline()
@@ -482,17 +524,21 @@ export class SumoScene {
   private impact(x: number, y: number, power: number) {
     if (this.still) return;
     gsap.fromTo(this.camera, { shake: 9 * power }, { shake: 0, duration: 0.35 * power, overwrite: 'auto' });
-    for (let i = 0; i < 22 * power; i++) {
-      const side = Math.random() < 0.5 ? -1 : 1;
-      this.front.spawn(this.spot, {
-        x: x + side * rand(60, 215), y: y + rand(-8, 8), vx: side * rand(60, 330), vy: rand(-90, 10), drag: 2.4,
-        life: rand(0.5, 1.2), scale: rand(0.2, 0.5), endScale: rand(0.8, 1.5), alpha: 0.34, tint: 0xd9c9c0,
-      });
-    }
+    this.dust(x, y, power, 215);
     for (let i = 0; i < 16 * power; i++) {
       this.front.spawn(this.spot, {
         x: x + rand(-215, 215), y, vx: rand(-260, 260), vy: rand(-420, -120), gravity: 900, life: rand(0.4, 0.9),
         scale: 0.13, endScale: 0.03, tint: 0xffc25a, blend: 'add',
+      });
+    }
+  }
+
+  private dust(x: number, y: number, power: number, spread = 70) {
+    for (let i = 0; i < 22 * power; i++) {
+      const side = Math.random() < 0.5 ? -1 : 1;
+      this.front.spawn(this.spot, {
+        x: x + side * rand(0.28, 1) * spread, y: y + rand(-8, 8), vx: side * rand(60, 330) * Math.min(1, power + 0.2), vy: rand(-90, 10), drag: 2.4,
+        life: rand(0.5, 1.2), scale: rand(0.2, 0.5) * Math.min(1, power + 0.2), endScale: rand(0.8, 1.5) * Math.min(1, power), alpha: 0.34, tint: 0xd9c9c0,
       });
     }
   }
@@ -504,6 +550,7 @@ export class SumoScene {
     await gsap.to(house, { y: top + 6, x: side * 135, rotation: side * 0.12, duration: 0.36, ease: 'power2.in' });
 
     this.onImpact?.(false);
+    if (!this.still) this.wrestler.duck();
     const falling = [house, ...this.houses.splice(-3).reverse().map((h) => h.view)];
     // Whatever tips over falls in front of what still stands.
     falling.forEach((h) => this.tower.addChild(h));
@@ -562,6 +609,7 @@ export class SumoScene {
 
   /** The prize: fireworks at the top while the houses go one by one, before the camera moves down. */
   async celebrate(step: number) {
+    this.won = true;
     await this.lookUp();
     this.burst(SCENE.centerX, this.floorY(step) - 150, 90, 760);
     const show = gsap.timeline({ delay: 0.3 });
@@ -610,5 +658,7 @@ export class SumoScene {
       .to(this.crane, { y: this.craneFor(1), ...move }, 0)
       .to(old, { alpha: 0, duration: 0.3 }, way > 600 ? move.duration - 0.3 : 0);
     old.forEach((h) => h.destroy({ children: true }));
+    if (this.won && !this.still) this.wrestler.cheer();
+    this.won = false;
   }
 }

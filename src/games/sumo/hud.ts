@@ -14,7 +14,7 @@ import shineCash from '../../site/icons/shine-cash.svg';
 import shineGo from '../../site/icons/shine-go.svg';
 import up from '../../site/icons/ladder-up.svg';
 import user from '../../site/icons/user.svg';
-import logo from '../../site/img/logo-grand-stack.webp';
+import logo from '../../site/img/logo-sumo-stack.webp';
 import { BET, DIFFICULTIES, TOP_UP } from './config';
 
 /** Rungs shown from the knob up, and the distance between them in pixels. */
@@ -46,7 +46,7 @@ export class Hud {
   constructor(private round: CrashRound, actions: Actions, still: boolean) {
     this.root.innerHTML = `
       <div class="top">
-        <img class="game-logo" src="${logo}" width="120" height="60" alt="Grand Stack" />
+        <img class="game-logo" src="${logo}" width="115" height="65" alt="Sumo Stack" />
         <div class="feed" aria-hidden="true">
           <span class="online"><img src="${dot}" width="4" height="4" alt="" />On-line: <span data-online>32,498</span></span>
           <span>Live wins:</span>

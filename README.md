@@ -31,8 +31,9 @@ npm run build   # собрать сайт в dist/
 Полный список файлов, размеров и имён: [docs/art-guide.md](docs/art-guide.md). После добавления PNG запустить `npm run art`.
 
 Слои сцены и точки, вокруг которых они качаются, описаны в `LAYERS` в `src/games/sumo/config.ts`.
-Из Rigby2D: `sumo.skel`, `sumo.atlas`, `sumo.png` в `public/rigs/sumo/`. Загрузка: `loadRig('sumo', 'idle')`.
+Сумоист: одна картинка `art/sumo{m}/sumo.png`, движения описаны в `src/games/sumo/wrestler.ts`.
+Персонажи из Rigby2D, если появятся: `sumo.skel`, `sumo.atlas`, `sumo.png` в `public/rigs/sumo/`. Загрузка: `loadRig('sumo', 'idle')`.
 PSD, Figma и `.rigby` в репозиторий не попадают: он публичный.
 
-Временное сейчас: `scene.png` цельный, части дома вырезаны из него, листья и обломки нарисованы кодом, звук синтезирован.
+Временное сейчас: `scene.png` цельный (фонарь вырезан из него), части дома вырезаны из него, листья и обломки нарисованы кодом, звук синтезирован.
 Координаты огня, фонарей и башни лежат в `src/games/sumo/config.ts`.

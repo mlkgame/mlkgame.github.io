@@ -12,29 +12,29 @@ export const BET = { min: 1000, max: 100_000, step: 1000, start: 1000 };
 export const START_BALANCE = 100_000_000;
 export const TOP_UP = 1_000_000;
 
-/** Positions on scene.png (2094 x 1149). Update together with the final artwork. */
+/** Positions on scene.png (2292 x 1299), taken from the Figma frame. */
 export const SCENE = {
-  width: 2094,
-  height: 1149,
-  centerX: 1045.5,
+  width: 2292,
+  height: 1299,
+  centerX: 1163,
   /** Ridge of the house the wrestler holds: the first dropped house stands here. */
-  towerY: 468,
+  towerY: 414,
   /** Floor of the house in the wrestler's hands. */
-  handsY: 716,
+  handsY: 662,
   /** The wrestler's soles. */
-  feetY: 906,
+  feetY: 901,
+  /** Top left corner and width of sumo.png. */
+  sumo: { x: 962, y: 603.4, width: 399 },
   /** Height one landed house adds. */
   floor: 251,
   fires: [
-    { x: 418, y: 745, size: 1 },
-    { x: 622, y: 805, size: 0.6 },
-    { x: 1472, y: 808, size: 0.6 },
+    { x: 537, y: 748, size: 1 },
+    { x: 741, y: 805, size: 0.6 },
+    { x: 1592, y: 805, size: 0.6 },
   ],
   lanterns: [
-    { x: 1673, y: 505, size: 1 },
-    { x: 1944, y: 410, size: 0.8 },
-    { x: 855, y: 605, size: 0.5 },
-    { x: 1238, y: 605, size: 0.5 },
+    { x: 1793, y: 505, size: 1 },
+    { x: 2125, y: 842, size: 0.7 },
   ],
 };
 
@@ -55,21 +55,19 @@ export const LAYERS: Layer[] = [
   { name: 'sky' },
   { name: 'fuji' },
   { name: 'castle' },
-  { name: 'castle_flag', swing: swing(682, 484, 0.02) },
+  { name: 'castle_flag', swing: swing(800, 484, 0.02) },
   { name: 'yard' },
-  { name: 'flag_small_L', swing: swing(703, 730, 0.03) },
-  { name: 'flag_small_R', swing: swing(1398, 730, 0.03) },
-  { name: 'flag_podium_L', swing: swing(789, 815, 0.03) },
-  { name: 'flag_podium_R', swing: swing(1305, 815, 0.03) },
+  { name: 'flag_small_L', swing: swing(822, 727, 0.03) },
+  { name: 'flag_small_R', swing: swing(1518, 727, 0.03) },
+  { name: 'flag_podium_L', swing: swing(908, 813, 0.03) },
+  { name: 'flag_podium_R', swing: swing(1423, 813, 0.03) },
   { name: 'fire_small_L' },
   { name: 'fire_small_R' },
   { name: 'podium' },
-  { name: 'sumo' },
   { name: 'building_R' },
-  { name: 'lantern_big', swing: swing(1671, 400, 0.1) },
-  { name: 'lantern_small', swing: swing(1944, 349, 0.09) },
-  { name: 'samurai' },
-  { name: 'flag_big', swing: swing(470, 520, 0.025) },
+  { name: 'lantern_big', swing: swing(1791, 423, 0.1) },
+  { name: 'panda' },
+  { name: 'flag_big', swing: swing(583, 522, 0.025) },
   { name: 'fire_big' },
   { name: 'tree' },
   { name: 'branch', swing: swing(150, 200, 0.012) },
