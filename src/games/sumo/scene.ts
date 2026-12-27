@@ -3,6 +3,7 @@ import { Application, Assets, Container, Graphics, Sprite, Text, type Texture } 
 import { Particles } from '../../engine/particles';
 import { leaf, shard, softSpot, verticalFade } from '../../engine/textures';
 import { HOUSE, LAYERS, SCENE } from './config';
+import { Panda } from './panda';
 import { Wrestler } from './wrestler';
 
 const NIGHT = '#15172f';
@@ -77,6 +78,7 @@ export class SumoScene {
   private world = new Container();
   private tower = new Container();
   private wrestler!: Wrestler;
+  private panda!: Panda;
   private crane = new Container();
   /** Hook, ropes and house: rocks on the crane's cable. */
   private load = new Container();
@@ -205,6 +207,7 @@ export class SumoScene {
     for (let i = 0; i < 420; i++) stars.circle(rand(0, width), rand(-6400, -260), rand(0.8, 2.6)).fill({ color: 0xfff1d6, alpha: rand(0.2, 0.9) });
     this.world.addChild(stars);
     this.addLayers(this.world);
+    this.addPanda();
     for (let i = 0; i < 14; i++) this.addFog(rand(0, width), -600 - i * 420, rand(6, 11), 0.13, 0x6b5f9a);
     for (const x of [300, 900, 1500]) this.addFog(x, 830, 7, 0.16, 0xb9b0dc);
 
@@ -261,6 +264,17 @@ export class SumoScene {
     all.addChild(floor);
     if (!this.art('yard')) all.addChild(new Sprite({ texture: scene, width, height }));
     return all;
+  }
+
+  private addPanda() {
+    const { x, y, width, feet } = SCENE.panda;
+    for (const foot of feet) {
+      const shadow = this.world.addChild(new Sprite({ texture: this.spot, anchor: 0.5, ...foot, tint: 0, alpha: 0.7 }));
+      shadow.scale.set(0.62, 0.11);
+    }
+    this.panda = new Panda(this.art('panda')!, width);
+    this.panda.view.position.set(x, y);
+    this.world.addChild(this.panda.view);
   }
 
   /** The palms carry the whole tower, so it follows them while the feet stay where they are. */
@@ -339,8 +353,13 @@ export class SumoScene {
     }
     this.fog.forEach((f, i) => (f.x += Math.sin(time * 0.12 + i * 1.7) * 14 * flow));
 
-    if (this.still) this.wrestler.rest();
-    else this.wrestler.update(dt, this.wind(0), this.houses.length);
+    if (this.still) {
+      this.wrestler.rest();
+      this.panda.rest();
+    } else {
+      this.wrestler.update(dt, this.wind(0), this.houses.length);
+      this.panda.update(dt, this.wind(SCENE.panda.x * 0.002));
+    }
     this.standWrestler();
     this.swayTower(dt);
     for (const { sprite, angle, seed } of this.swinging) {
@@ -478,7 +497,10 @@ export class SumoScene {
     house.position.copyFrom(at);
     this.tower.addChildAt(house, 0);
     this.hanging = null;
-    if (!this.still) this.wrestler.brace();
+    if (!this.still) {
+      this.wrestler.brace();
+      this.panda.watch();
+    }
     // Without its weight the cable springs up.
     gsap.to(this.crane, { y: this.craneFor(step) - 620, duration: 0.45, ease: 'back.in(1.1)' });
 
@@ -510,7 +532,10 @@ export class SumoScene {
     // Join the swaying tower from where the house touched it.
     gsap.from(floor, { x: 2 * restX - house.x, duration: 0.3, ease: 'sine.out' });
     this.onImpact?.(true);
-    if (!this.still) this.wrestler.hit(step);
+    if (!this.still) {
+      this.wrestler.hit(step);
+      this.panda.approve();
+    }
     for (const l of this.lanterns) l.pendulum.speed += rand(-1, 1) * (l.house === house ? 7 : l.house.parent === this.tower ? 2.5 : 0);
     this.impact(SCENE.centerX + restX, this.floorY(step), 1);
     gsap.timeline()
@@ -550,7 +575,10 @@ export class SumoScene {
     await gsap.to(house, { y: top + 6, x: side * 135, rotation: side * 0.12, duration: 0.36, ease: 'power2.in' });
 
     this.onImpact?.(false);
-    if (!this.still) this.wrestler.duck();
+    if (!this.still) {
+      this.wrestler.duck();
+      this.panda.startle();
+    }
     const falling = [house, ...this.houses.splice(-3).reverse().map((h) => h.view)];
     // Whatever tips over falls in front of what still stands.
     falling.forEach((h) => this.tower.addChild(h));
@@ -658,7 +686,10 @@ export class SumoScene {
       .to(this.crane, { y: this.craneFor(1), ...move }, 0)
       .to(old, { alpha: 0, duration: 0.3 }, way > 600 ? move.duration - 0.3 : 0);
     old.forEach((h) => h.destroy({ children: true }));
-    if (this.won && !this.still) this.wrestler.cheer();
+    if (this.won && !this.still) {
+      this.wrestler.cheer();
+      this.panda.cheer();
+    }
     this.won = false;
   }
 }

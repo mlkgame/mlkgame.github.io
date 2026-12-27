@@ -32,6 +32,7 @@ npm run build   # собрать сайт в dist/
 
 Слои сцены и точки, вокруг которых они качаются, описаны в `LAYERS` в `src/games/sumo/config.ts`.
 Сумоист: одна картинка `art/sumo{m}/sumo.png`, движения описаны в `src/games/sumo/wrestler.ts`.
+Панда: `art/sumo{m}/panda.png`, движения в `src/games/sumo/panda.ts`. Общая часть (картинка на гибкой сетке): `src/engine/puppet.ts`.
 Персонажи из Rigby2D, если появятся: `sumo.skel`, `sumo.atlas`, `sumo.png` в `public/rigs/sumo/`. Загрузка: `loadRig('sumo', 'idle')`.
 PSD, Figma и `.rigby` в репозиторий не попадают: он публичный.
 

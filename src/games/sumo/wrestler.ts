@@ -1,40 +1,14 @@
 import gsap from 'gsap';
-import { Container, Mesh, MeshGeometry, type Texture } from 'pixi.js';
+import type { Texture } from 'pixi.js';
+import { blob, lines, Puppet, ramp, Spring } from '../../engine/puppet';
 
 /** The painting the numbers below are measured on. sumo.png is the same picture at another size. */
 const ART = { width: 1344, height: 1085 };
 
-/** Smooth 0 to 1 while `v` goes from `a` to `b`. */
-const ramp = (a: number, b: number, v: number) => {
-  const t = Math.max(0, Math.min(1, (v - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
-/** 1 inside an ellipse, fading to 0 between `solid` and `end` of its radius. */
-const blob = (x: number, y: number, cx: number, cy: number, rx: number, ry: number, solid: number, end: number) =>
-  1 - ramp(solid, end, Math.hypot((x - cx) / rx, (y - cy) / ry));
 /** The eye and the cheek below it. Nothing above the lid moves, so the brow keeps its shape. */
 const lid = (x: number, y: number, cx: number, rx: number, top: number) =>
   y < top ? 0 : (1 - ramp(0.55, 1, Math.abs(x - cx) / rx)) * (1 - ramp(top + 18, top + 34, y));
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
-
-class Spring {
-  value = 0;
-  speed = 0;
-
-  constructor(private stiffness: number, private damping: number) {}
-
-  /** Returns the acceleration, which shakes whatever hangs on this. */
-  step(target: number, dt: number) {
-    const pull = (target - this.value) * this.stiffness - this.speed * this.damping;
-    this.speed += pull * dt;
-    this.value += this.speed * dt;
-    return pull;
-  }
-
-  rest() {
-    this.value = this.speed = 0;
-  }
-}
 
 /** How much each part of the body moves one point of the mesh. */
 interface Point {
@@ -105,25 +79,15 @@ function point(x: number, y: number): Point {
   };
 }
 
-/** Grid lines, closer together where the face is. */
-function lines(size: number, from: number, to: number) {
-  const at: number[] = [];
-  for (let v = 0; v < size; v += v >= from && v < to ? 5 : 24) at.push(v);
-  return [...at, size];
-}
-
 /**
  * The sumo wrestler: one flat painting bent like a puppet. The soles stay on the podium and the palms
  * under the house; between them the body breathes, squats under a landing, shifts its weight and stomps.
  */
 export class Wrestler {
-  readonly view = new Container();
   /** A foot has hit the podium; -1 for the left of the picture, 1 for the right. */
   onStomp?: (side: number) => void;
 
-  private points: Point[] = [];
-  private positions: Float32Array;
-  private geometry: MeshGeometry;
+  private puppet: Puppet<Point>;
   private scale: number;
 
   /** What gestures aim at. The springs below give it weight. */
@@ -142,29 +106,13 @@ export class Wrestler {
 
   constructor(texture: Texture, width: number) {
     this.scale = width / ART.width;
-    const xs = lines(ART.width, 640, 806);
-    const ys = lines(ART.height, 230, 350);
-    const uvs: number[] = [];
-    for (const y of ys) {
-      for (const x of xs) {
-        this.points.push(point(x, y));
-        uvs.push(x / ART.width, y / ART.height);
-      }
-    }
-    const indices: number[] = [];
-    for (let j = 0; j < ys.length - 1; j++) {
-      for (let i = 0; i < xs.length - 1; i++) {
-        const a = j * xs.length + i;
-        const b = a + xs.length;
-        indices.push(a, a + 1, b, a + 1, b + 1, b);
-      }
-    }
-    this.positions = new Float32Array(this.points.length * 2);
-    this.geometry = new MeshGeometry({ positions: this.positions, uvs: new Float32Array(uvs), indices: new Uint32Array(indices) });
-    this.bend();
-    const mesh = new Mesh({ geometry: this.geometry, texture });
-    mesh.scale.set(this.scale);
-    this.view.addChild(mesh);
+    this.puppet = new Puppet(
+      texture, ART, this.scale, lines(ART.width, 24, 640, 806, 5), lines(ART.height, 24, 230, 350, 5), point,
+    );
+  }
+
+  get view() {
+    return this.puppet.view;
   }
 
   /** How far the palms, and the house on them, are below their usual height. In scene units. */
@@ -295,7 +243,7 @@ export class Wrestler {
   }
 
   private bend(alive = true) {
-    const { pose, time, positions, load } = this;
+    const { pose, time, load } = this;
     const on = alive ? 1 : 0;
     // In quickly, out slowly; heavier with every floor.
     const breath = on * Math.sin(time * (1.9 + load) + 0.45 * Math.sin(time * (1.9 + load)));
@@ -312,7 +260,7 @@ export class Wrestler {
     // Shorter arms push the elbows out.
     const flex = palms - squat + rise;
 
-    this.points.forEach((p, i) => {
+    this.puppet.bend((p, to) => {
       let { x, y } = p;
       if (p.face) {
         y += (p.eyeLine - p.y) * p.eye * pose.eyes * 0.84;
@@ -354,9 +302,8 @@ export class Wrestler {
         x += p.leg * p.side * oy * turn;
         y -= p.leg * p.side * ox * turn + p.shin * 46 * step;
       }
-      positions[i * 2] = x;
-      positions[i * 2 + 1] = y;
+      to.x = x;
+      to.y = y;
     });
-    this.geometry.getBuffer('aPosition').update();
   }
 }

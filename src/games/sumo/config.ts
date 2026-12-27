@@ -25,6 +25,8 @@ export const SCENE = {
   feetY: 901,
   /** Top left corner and width of sumo.png. */
   sumo: { x: 962, y: 603.4, width: 399 },
+  /** Top left corner and width of panda.png, and where his feet touch the ledge. */
+  panda: { x: 1640, y: 560, width: 220, feet: [{ x: 1704, y: 881 }, { x: 1783, y: 890 }] },
   /** Height one landed house adds. */
   floor: 251,
   fires: [
@@ -66,7 +68,6 @@ export const LAYERS: Layer[] = [
   { name: 'podium' },
   { name: 'building_R' },
   { name: 'lantern_big', swing: swing(1791, 423, 0.1) },
-  { name: 'panda' },
   { name: 'flag_big', swing: swing(583, 522, 0.025) },
   { name: 'fire_big' },
   { name: 'tree' },

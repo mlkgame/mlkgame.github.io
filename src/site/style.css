@@ -89,9 +89,56 @@ img {
   background: linear-gradient(#000, #0000);
 }
 
+/* Whatever scrolls under the header blurs, more towards the top: each layer adds to the ones below. */
+.haze,
+.haze i {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.haze i {
+  -webkit-backdrop-filter: blur(var(--blur));
+  backdrop-filter: blur(var(--blur));
+  -webkit-mask-image: linear-gradient(#000 var(--full), #0000 var(--none));
+  mask-image: linear-gradient(#000 var(--full), #0000 var(--none));
+}
+
+.haze i:nth-child(1) {
+  --blur: 1px;
+  --full: 70%;
+  --none: 100%;
+}
+
+.haze i:nth-child(2) {
+  --blur: 2.5px;
+  --full: 50%;
+  --none: 80%;
+}
+
+.haze i:nth-child(3) {
+  --blur: 5px;
+  --full: 30%;
+  --none: 60%;
+}
+
+.haze i:nth-child(4) {
+  --blur: 8px;
+  --full: 12%;
+  --none: 42%;
+}
+
+.haze i:nth-child(5) {
+  --blur: 11px;
+  --full: 0%;
+  --none: 26%;
+}
+
 .bar {
+  position: relative;
   display: grid;
   grid-template-columns: 1fr auto 1fr;
+  column-gap: 24px;
   align-items: center;
   height: 100%;
 }
@@ -112,6 +159,7 @@ img {
 
 .nav a {
   padding-block: 12px;
+  white-space: nowrap;
 }
 
 .nav a:hover,
@@ -144,6 +192,93 @@ img {
 .pill.primary {
   background: var(--accent);
   color: #000;
+}
+
+/* The items do not fit in the row: header.ts adds .compact, and the burger opens them as a panel. */
+.burger {
+  display: none;
+  place-content: center;
+  gap: 4px;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.burger i {
+  width: 16px;
+  height: 2px;
+  border-radius: 1px;
+  background: currentColor;
+  transition: transform 0.2s, opacity 0.2s;
+}
+
+.open .burger i:nth-child(1) {
+  transform: translateY(6px) rotate(45deg);
+}
+
+.open .burger i:nth-child(2) {
+  opacity: 0;
+}
+
+.open .burger i:nth-child(3) {
+  transform: translateY(-6px) rotate(-45deg);
+}
+
+.compact .bar {
+  grid-template-columns: 1fr auto auto;
+  column-gap: 8px;
+}
+
+.compact .burger {
+  display: grid;
+  grid-area: 1 / 3;
+}
+
+.compact .bar-end {
+  grid-area: 1 / 2;
+}
+
+.compact .lang {
+  width: 38px;
+  padding: 0;
+  justify-content: center;
+}
+
+.compact .lang > :not(:first-child) {
+  display: none;
+}
+
+.compact .nav {
+  position: absolute;
+  inset: calc(100% - 13px) 0 auto;
+  flex-direction: column;
+  gap: 0;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: #161616;
+  font-size: 16px;
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(-8px);
+  transition: opacity 0.2s, transform 0.2s, visibility 0.2s;
+}
+
+.compact.open .nav {
+  visibility: visible;
+  opacity: 1;
+  transform: none;
+}
+
+.compact .nav a {
+  padding: 14px 12px;
+}
+
+@media (max-width: 350px) {
+  .compact .lang {
+    display: none;
+  }
 }
 
 /* Catalogue */
@@ -235,24 +370,6 @@ a.card:hover .mark {
   rotate: 45deg;
   background: red;
   font: italic 900 14px/17px var(--display);
-}
-
-@media (max-width: 720px) {
-  #header {
-    height: auto;
-    background: linear-gradient(#000 70%, #0000);
-  }
-
-  .bar {
-    grid-template-columns: 1fr auto;
-    padding-top: 12px;
-  }
-
-  .nav {
-    grid-row: 2;
-    grid-column: 1 / -1;
-    gap: 20px;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
