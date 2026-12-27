@@ -60,24 +60,30 @@ export const shard = (color: string) =>
     c.fill();
   });
 
-/** Beams of light from one point, fading outwards. White, so it can be tinted. */
-export const rays = () =>
-  draw(512, 512, (c) => {
-    c.translate(256, 256);
-    const g = c.createRadialGradient(0, 0, 20, 0, 0, 256);
-    g.addColorStop(0, 'rgba(255,255,255,.9)');
-    g.addColorStop(0.45, 'rgba(255,255,255,.38)');
-    g.addColorStop(1, 'rgba(255,255,255,0)');
-    c.fillStyle = g;
-    for (let i = 0; i < 14; i++) {
-      const a = (i / 14) * Math.PI * 2;
-      const half = i % 2 ? 0.07 : 0.12;
-      c.beginPath();
-      c.moveTo(0, 0);
-      c.arc(0, 0, 256, a - half, a + half);
-      c.fill();
+/** Beams of light from one point with soft edges, uneven like light through haze. White, so it can be tinted. */
+export const rays = () => {
+  const size = 512;
+  const beams = [1, 0.55, 0.85, 0.45, 0.95, 0.6, 0.75, 0.5, 1, 0.4, 0.8, 0.6];
+  return draw(size, size, (c) => {
+    const image = c.createImageData(size, size);
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const dx = (x + 0.5) / size - 0.5;
+        const dy = (y + 0.5) / size - 0.5;
+        const far = Math.min(1, Math.hypot(dx, dy) * 2);
+        const turn = (Math.atan2(dy, dx) / (Math.PI * 2) + 1) * beams.length;
+        const at = Math.floor(turn) % beams.length;
+        // Full in the middle of a beam, melting to nothing between two of them.
+        const beam = beams[at]! * Math.sin((turn % 1) * Math.PI) ** 2;
+        // Around the centre the beams run together into one glow.
+        const together = Math.max(0, 1 - far / 0.45) ** 2;
+        const fade = 1 - far * far * (3 - 2 * far);
+        image.data.set([255, 255, 255, 255 * fade * (beam * 0.95 * (1 - together) + 0.7 * together)], (y * size + x) * 4);
+      }
     }
+    c.putImageData(image, 0, 0);
   });
+};
 
 /** A soft vertical band: the glint that runs across shiny things. */
 export const sweep = () =>

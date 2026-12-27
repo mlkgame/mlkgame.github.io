@@ -39,7 +39,7 @@ export class GoldenLight {
   constructor(texture: Texture, height: number, spot: Texture) {
     this.halo = new Sprite({ texture: spot, anchor: 0.5, y: -height * 0.52, tint: 0xffc23a, blendMode: 'add' });
     this.halo.scale.set(6.4, 5);
-    this.rays = new Sprite({ texture: drawn('rays', rays), anchor: 0.5, y: -height * 0.52, scale: 1.7, tint: 0xffd257, blendMode: 'add' });
+    this.rays = new Sprite({ texture: drawn('rays', rays), anchor: 0.5, y: -height * 0.52, scale: 2.3, tint: 0xffd257, blendMode: 'add' });
     // A golden rim that follows the outline of the house.
     this.aura = new Sprite({ texture: drawn('aura', () => aura(texture.source.resource as ImageBitmap, HOUSE_WIDTH, height, RIM)), anchor: 0.5, y: -height / 2 });
     this.aura.setSize(HOUSE_WIDTH + RIM * 2, height + RIM * 2);
@@ -75,7 +75,7 @@ export class GoldenLight {
     this.glint.visible = !still && at < 1;
     this.glint.x = (at * 1.5 - 0.75) * HOUSE_WIDTH * 1.25;
     this.rays.rotation = time * 0.22;
-    this.rays.alpha = power * (still ? 0.5 : 0.5 + 0.12 * Math.sin(time * 2.1));
+    this.rays.alpha = power * (still ? 0.7 : 0.72 + 0.14 * Math.sin(time * 2.1));
     this.halo.alpha = power * (still ? 0.6 : 0.6 + 0.14 * Math.sin(time * 3.2));
     const pulse = still ? 0.7 : 0.5 + 0.5 * Math.sin(time * 3.2);
     this.aura.alpha = (this.landed ? 0.6 : 0.78) + 0.22 * pulse;
@@ -92,7 +92,7 @@ export class BonusBanner extends Container {
 
   constructor(spot: Texture) {
     super();
-    this.light = new Sprite({ texture: drawn('rays', rays), anchor: 0.5, scale: 3.2, tint: 0xffcf4a, blendMode: 'add' });
+    this.light = new Sprite({ texture: drawn('rays', rays), anchor: 0.5, scale: 3.8, tint: 0xffcf4a, blendMode: 'add' });
     const shade = new Sprite({ texture: spot, anchor: 0.5, tint: 0x2a0800, alpha: 0.75 });
     shade.scale.set(5.6, 3.4);
     this.words.addChild(

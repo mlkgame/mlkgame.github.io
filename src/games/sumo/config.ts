@@ -36,11 +36,9 @@ export const SCENE = {
     { x: 537, y: 748, size: 1 },
     { x: 741, y: 805, size: 0.6 },
     { x: 1592, y: 805, size: 0.6 },
+    { x: 2121, y: 768, size: 0.95 },
   ],
-  lanterns: [
-    { x: 1793, y: 505, size: 1 },
-    { x: 2125, y: 842, size: 0.7 },
-  ],
+  lanterns: [{ x: 1793, y: 505, size: 1 }],
 };
 
 export interface Layer {
@@ -73,6 +71,7 @@ export const LAYERS: Layer[] = [
   { name: 'lantern_big', swing: swing(1791, 423, 0.1) },
   { name: 'flag_big', swing: swing(583, 522, 0.025) },
   { name: 'fire_big' },
+  { name: 'fire_big_R' },
   { name: 'tree' },
   { name: 'branch', swing: swing(150, 200, 0.012) },
 ];

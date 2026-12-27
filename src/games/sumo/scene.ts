@@ -685,8 +685,7 @@ export class SumoScene {
     falling.forEach((h) => this.tower.addChild(h));
     this.reload(step, 0.5);
     this.debris(SCENE.centerX + side * 130, SCENE.towerY + top);
-    this.flash.tint = 0xff2a1a;
-    if (!this.still) gsap.fromTo(this.flash, { alpha: 0.5 }, { alpha: 0, duration: 0.7 });
+    this.flare(0xff2412, 0.72);
     this.impact(SCENE.centerX + side * 120, SCENE.towerY + top, 2.2);
 
     // A beat of slow motion on the hit, then everything goes.
@@ -738,6 +737,13 @@ export class SumoScene {
     gsap.to(scale, { x: 1.13, y: 1.13, duration: 0.42, delay: 0.5, ease: 'sine.inOut', repeat: -1, yoyo: true });
   }
 
+  /** The whole view lights up once: gold for the bonus, green for a prize, red for a fall. */
+  private flare(tint: number, alpha = 0.6) {
+    if (this.still) return;
+    this.flash.tint = tint;
+    gsap.fromTo(this.flash, { alpha }, { alpha: 0, duration: 0.8, overwrite: true });
+  }
+
   /** A golden house has landed: everything lights up, and x2 fills the view. */
   async showBonus(step: number) {
     const { banner, still } = this;
@@ -756,8 +762,7 @@ export class SumoScene {
     }
     this.wrestler.cheer();
     this.panda.cheer();
-    this.flash.tint = 0xffd257;
-    gsap.fromTo(this.flash, { alpha: 0.6 }, { alpha: 0, duration: 0.8 });
+    this.flare(0xffd257);
     gsap.fromTo(this.camera, { shake: 10 }, { shake: 0, duration: 0.6, overwrite: 'auto' });
     for (const [delay, side] of [[0, 0], [0.28, -1], [0.5, 1]] as const) {
       gsap.delayedCall(delay, () => {
@@ -776,6 +781,7 @@ export class SumoScene {
   /** The prize: fireworks at the top while the houses go one by one, before the camera moves down. */
   async celebrate(step: number) {
     this.won = true;
+    this.flare(0x3dff62);
     await this.lookUp();
     this.burst(SCENE.centerX, this.floorY(step) - 150, 90, 760);
     const show = gsap.timeline({ delay: 0.3 });
