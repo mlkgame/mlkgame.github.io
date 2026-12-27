@@ -1,0 +1,27 @@
+{
+  "name": "mlk-games",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "art": "assetpack",
+    "build": "assetpack && tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@fontsource/barlow-condensed": "^6.0.1",
+    "@fontsource/bungee": "^6.0.1",
+    "@fontsource/google-sans": "^6.0.1",
+    "@rigby2d/pixi-js": "^0.6.2",
+    "gsap": "^3.15.1",
+    "pixi.js": "^8.24.0"
+  },
+  "devDependencies": {
+    "@assetpack/core": "^1.7.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

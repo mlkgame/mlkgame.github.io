@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.assetpack/
+public/assets/
+.DS_Store
+.claude/
+*.log
+
+# Source artwork stays off the public repository
+*.psd
+*.kra
+*.fig
+*.rigby
+source/
