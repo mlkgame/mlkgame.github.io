@@ -1,8 +1,8 @@
 import { Container, Graphics, Sprite, type Texture } from 'pixi.js';
 import type { Particles } from '../../engine/particles';
-import { ramp } from '../../engine/puppet';
+import { ramp, rampSum } from '../../engine/puppet';
 import { gradient, streak } from '../../engine/textures';
-import { SCENE, TIERS } from './config';
+import { SCENE, SKY, TIERS } from './config';
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
 
@@ -17,15 +17,20 @@ export interface View {
 type Spell = readonly [number, number, number, number];
 const spell = ([start, full, fade, end]: Spell, rise: number) => ramp(start, full, rise) * (end === Infinity ? 1 : 1 - ramp(fade, end, rise));
 
-/** Where the painted yard ends and the drawn sky begins, and how far up it goes. */
-const BOTTOM = -230;
-const TOP = -9000;
+/** Space is drawn by code: it begins behind the top of the painting and goes on to here. */
+const BOTTOM = SKY.top + 420;
+const TOP = -12000;
+/**
+ * The painting is taller than most towers. Once the yard is out of sight its clouds go by faster than the tower grows,
+ * and up in space, where everything is far away, slower again.
+ */
+const FAST = { gain: 1.6, over: 600 };
+const SLOW = { loss: 2.3, from: 2450, over: 800 };
 /** The height at which something sits in the middle of the view once the camera has risen by `rise`. */
 const middle = (rise: number) => 470 - rise;
 
 /**
- * Everything above the yard: snow, then a blizzard, then space.
- * The colours are drawn by code until the painted backgrounds arrive; the weather stays on top of them.
+ * Everything above the yard: the painted clouds with snow and a blizzard in them, then space.
  */
 export class Sky {
   readonly back = new Container();
@@ -44,14 +49,13 @@ export class Sky {
   private meteorIn = 2;
   private budget = 0;
 
-  constructor(private spot: Texture, star: Texture) {
+  constructor(private spot: Texture, star: Texture, painting: Texture) {
     const { width } = SCENE;
     const at = (rise: number) => (middle(rise) - TOP) / (BOTTOM - TOP);
     const air = this.back.addChild(
       new Sprite({
         texture: gradient([
-          [0, '#020207'], [at(5200), '#05051a'], [at(3700), '#0b0a2a'], [at(3000), '#1a1f4a'], [at(2500), '#33426b'],
-          [at(1900), '#465a7e'], [at(1300), '#36466c'], [at(900), '#212a4c'], [1, 'rgba(21,23,47,0)'],
+          [0, '#04030d'], [at(9200), '#070618'], [at(8100), '#060a1c'], [at(7500), '#030b17'], [1, 'rgba(3,11,23,0)'],
         ]),
         x: -width,
         y: TOP,
@@ -59,8 +63,15 @@ export class Sky {
     );
     air.setSize(width * 3, BOTTOM - TOP);
 
+    // Mirrored on both sides for frames wider than the painting.
+    for (const side of [-1, 0, 1]) {
+      const clouds = this.back.addChild(new Sprite({ texture: painting, x: side ? (side + 1) * width : 0, y: SKY.top }));
+      clouds.setSize(width, SKY.bottom - SKY.top);
+      if (side) clouds.scale.x *= -1;
+    }
+
     for (const [x, rise, size, tint, alpha] of [
-      [500, 3500, 11, 0x6a35c8, 0.32], [1750, 3900, 13, 0x2453c9, 0.3], [900, 4500, 14, 0xb03a9a, 0.22], [1900, 5100, 12, 0x1f8f9e, 0.22], [500, 5600, 13, 0x5a35c8, 0.28],
+      [500, 7500, 11, 0x6a35c8, 0.3], [1750, 7900, 13, 0x2453c9, 0.3], [900, 8500, 14, 0xb03a9a, 0.22], [1900, 9100, 12, 0x1f8f9e, 0.22], [500, 9700, 13, 0x5a35c8, 0.28],
     ] as const) {
       const cloud = this.back.addChild(new Sprite({ texture: spot, anchor: 0.5, x, y: middle(rise), tint, alpha, blendMode: 'add' }));
       cloud.scale.set(size, size * 0.55);
@@ -69,11 +80,11 @@ export class Sky {
     const dust = this.back.addChild(new Graphics());
     for (let i = 0; i < 900; i++) {
       // Sparse where the air ends, thick higher up.
-      const rise = 2700 + 5500 * Math.random() ** 0.8;
-      dust.circle(rand(-width * 0.5, width * 1.5), middle(rise), rand(0.8, 2.8)).fill({ color: Math.random() < 0.3 ? 0xbcd4ff : 0xfff1d6, alpha: rand(0.25, 0.95) * ramp(2500, 3600, rise) });
+      const rise = 6500 + 5000 * Math.random() ** 0.8;
+      dust.circle(rand(-width * 0.5, width * 1.5), middle(rise), rand(0.8, 2.8)).fill({ color: Math.random() < 0.3 ? 0xbcd4ff : 0xfff1d6, alpha: rand(0.25, 0.95) * ramp(6300, 7600, rise) });
     }
     for (let i = 0; i < 70; i++) {
-      const sprite = this.back.addChild(new Sprite({ texture: star, anchor: 0.5, x: rand(-300, width + 300), y: middle(rand(3000, 7600)), tint: Math.random() < 0.4 ? 0xcfe0ff : 0xffffff }));
+      const sprite = this.back.addChild(new Sprite({ texture: star, anchor: 0.5, x: rand(-300, width + 300), y: middle(rand(6800, 10800)), tint: Math.random() < 0.4 ? 0xcfe0ff : 0xffffff }));
       this.stars.push({ sprite, seed: rand(0, 20), size: rand(0.12, 0.42) });
     }
     for (let i = 0; i < 9; i++) {
@@ -85,8 +96,11 @@ export class Sky {
     }
   }
 
-  /** `rise` is how far the camera has gone up; `flow` is 0 while the animation is off. */
-  update(rise: number, view: View, flow: number, time: number, back: Particles, front: Particles) {
+  /** `climb` is how far the camera has gone up; `flow` is 0 while the animation is off. */
+  update(climb: number, view: View, flow: number, time: number, back: Particles, front: Particles) {
+    const above = Math.max(0, SKY.ground - view.top - view.height);
+    this.back.y = FAST.gain * rampSum(0, FAST.over, above) - SLOW.loss * rampSum(SLOW.from, SLOW.from + SLOW.over, above);
+    const rise = climb + this.back.y;
     this.snow = spell(TIERS.snow, rise);
     this.storm = spell(TIERS.storm, rise);
     this.space = spell(TIERS.space, rise);
@@ -95,10 +109,11 @@ export class Sky {
     this.veil.visible = this.storm > 0;
     for (const cloud of this.clouds) {
       const { sprite, speed, near } = cloud;
+      const shift = near ? 0 : this.back.y;
       const reach = view.width + 1800;
       cloud.x = (cloud.x + (flow * speed) / reach) % 1;
-      sprite.position.set(view.left - 900 + cloud.x * reach, view.top + cloud.y * view.height + 40 * Math.sin(time * 0.6 + speed));
-      sprite.alpha = this.storm * (near ? 0.34 : 0.5) * (0.8 + 0.2 * Math.sin(time * 0.9 + speed));
+      sprite.position.set(view.left - 900 + cloud.x * reach, view.top - shift + cloud.y * view.height + 40 * Math.sin(time * 0.6 + speed));
+      sprite.alpha = this.storm * (near ? 0.24 : 0.28) * (0.8 + 0.2 * Math.sin(time * 0.9 + speed));
       sprite.visible = this.storm > 0;
     }
     for (const { sprite, seed, size } of this.stars) sprite.scale.set(size * (0.7 + 0.3 * Math.sin(time * 2.2 + seed) * Math.sin(time * 0.7 + seed * 3)));

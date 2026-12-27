@@ -195,6 +195,11 @@ export class Hud {
     }
   }
 
+  /** Darkens the picture behind the top row, from 0 to 1: the blizzard blows in bright clouds. */
+  shade(amount: number) {
+    this.root.style.setProperty('--shade', amount.toFixed(2));
+  }
+
   /** Says something to those who cannot see the scene. */
   tell(text: string) {
     this.el('[data-toast]').textContent = text;
@@ -308,27 +313,26 @@ export class Hud {
       return `<span class="won"><img src="${user}" width="10" height="10" alt="" />${name}<strong>+$${money(Math.round(Math.random() ** 3 * 4_000_000) + 1000)}</strong></span>`;
     };
     const track = this.el('[data-wins]');
-    track.innerHTML = Array.from({ length: 12 }, win).join('');
-    // Only wins that fit whole are shown, and the last of them is on its way out.
-    const fade = () => {
-      const pills = [...track.children] as HTMLElement[];
+    track.innerHTML = Array.from({ length: 20 }, win).join('');
+    // The row melts away on the right. A mask on the whole row would switch off the blur behind the wins, so each wears its own part of it.
+    const mask = () => {
       const room = track.parentElement!.clientWidth;
-      const fit = pills.filter((p) => p.offsetLeft + p.offsetWidth <= room).length;
-      pills.forEach((p, i) => {
-        p.classList.toggle('leaving', i > 0 && i === fit - 1);
-        p.classList.toggle('gone', i >= fit);
-      });
+      track.style.setProperty('--room', `${room}px`);
+      for (const win of track.children as HTMLCollectionOf<HTMLElement>) {
+        win.style.setProperty('--at', `${win.offsetLeft}px`);
+        win.hidden = win.offsetLeft > room;
+      }
     };
-    new ResizeObserver(fade).observe(track.parentElement!);
+    new ResizeObserver(mask).observe(track.parentElement!);
     // Each new win slides in first and pushes the others to the right.
     const next = () => {
       setTimeout(next, 1200 + Math.random() * 2200);
       if (document.hidden) return;
       track.insertAdjacentHTML('afterbegin', win());
       track.lastElementChild!.remove();
-      fade();
+      mask();
       const width = (track.children[1] as HTMLElement).offsetLeft;
-      if (width && !this.still) track.animate([{ transform: `translateX(${-width}px)` }, { transform: 'none' }], { duration: 650, easing: 'cubic-bezier(.2,.8,.2,1)' });
+      if (width && !this.still) track.animate([{ '--shift': `${-width}px` }, { '--shift': '0px' }], { duration: 650, easing: 'cubic-bezier(.2,.8,.2,1)' });
     };
     next();
     let online = 32498;

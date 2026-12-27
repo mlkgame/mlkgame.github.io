@@ -131,11 +131,17 @@ export function nextHouse(golden: boolean, last: string, random = Math.random): 
 }
 
 /**
- * What the air is like on the way up, by how far the camera has risen from the yard. A house is about 270.
+ * sky_long.png, the painted sky above the yard: it is as wide as the scene, and its bottom melts into the top of scene.png.
+ * Its trees and roof belong to the ground up to `ground`; what is higher are clouds, which may pass at their own speed.
+ */
+export const SKY = { top: -6795, bottom: 80, ground: -520 };
+
+/**
+ * What the air is like on the way up, by the height in the painted sky (the yard is 0, the painting ends at about 7270).
  * Each spell fades in from the first number to the second and out from the third to the fourth.
  */
 export const TIERS = {
-  snow: [400, 1200, 2400, 2900],
-  storm: [1000, 1500, 2200, 2700],
-  space: [2500, 3300, Infinity, Infinity],
+  snow: [600, 1900, 5900, 6900],
+  storm: [2500, 3700, 5500, 6600],
+  space: [6000, 7500, Infinity, Infinity],
 } as const;

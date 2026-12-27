@@ -75,6 +75,17 @@
   position: absolute;
   inset: 0;
   background: linear-gradient(#000c, #0000 90px), linear-gradient(90deg, #000c, #0000 195px);
+  isolation: isolate;
+}
+
+#hud::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(#050a18e6, #050a1899 50px, #050a1800 130px);
+  opacity: var(--shade, 0);
+  transition: opacity 0.4s;
 }
 
 .flip {
@@ -184,16 +195,20 @@
   background: #ffffff26;
   backdrop-filter: blur(10px);
   font-size: 10px;
-  transition: opacity 0.65s, visibility 0.65s;
+  translate: var(--shift);
+  mask: linear-gradient(90deg, #000 calc(100% - min(240px, 50%)), #0000) no-repeat calc(0px - var(--at, 0px) - var(--shift)) 0 / var(--room, 100%) 100%;
 }
 
-.leaving {
-  opacity: 0.4;
-}
-
-.gone {
+.won[hidden] {
+  display: flex;
   visibility: hidden;
-  opacity: 0;
+}
+
+/* How far the row still has to slide after a new win. */
+@property --shift {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
 }
 
 .won strong {

@@ -6,6 +6,12 @@ export const ramp = (a: number, b: number, v: number) => {
   return t * t * (3 - 2 * t);
 };
 
+/** The area under `ramp` up to `v`: something whose speed follows the ramp has gone this far. */
+export const rampSum = (a: number, b: number, v: number) => {
+  const t = Math.max(0, Math.min(1, (v - a) / (b - a)));
+  return (b - a) * (t ** 3 - t ** 4 / 2) + Math.max(0, v - b);
+};
+
 /** 1 inside an ellipse, fading to 0 between `solid` and `end` of its radius. */
 export const blob = (x: number, y: number, cx: number, cy: number, rx: number, ry: number, solid: number, end: number) =>
   1 - ramp(solid, end, Math.hypot((x - cx) / rx, (y - cy) / ry));

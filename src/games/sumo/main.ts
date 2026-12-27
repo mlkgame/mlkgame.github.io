@@ -14,7 +14,10 @@ mountHeader('../../');
 const round = new CrashRound(START_BALANCE, BET.start, DIFFICULTIES[1]!, secureRandom, BONUS);
 const scene = new SumoScene();
 const sound = new Sound<SoundName>(new Worker(new URL('./sounds.worker.ts', import.meta.url), { type: 'module' }), { yard: 0.22, storm: 0 });
-scene.onWeather = (storm, space) => sound.surround({ yard: 0.22 * (1 - storm) * (1 - space), storm: 0.34 * storm });
+scene.onWeather = (storm, space) => {
+  sound.surround({ yard: 0.22 * (1 - storm) * (1 - space), storm: 0.34 * storm });
+  hud.shade(storm);
+};
 scene.onSound = (name, step) => {
   // The same clip never sounds quite the same twice.
   const rate = 0.96 + Math.random() * 0.08;

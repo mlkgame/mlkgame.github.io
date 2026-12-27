@@ -215,21 +215,21 @@ export class SumoScene {
 
   private build() {
     const { width, height, centerX, towerY } = SCENE;
-    this.world.addChild(new Graphics().rect(-width, -9000, width * 3, 9000).fill(NIGHT));
+    this.world.addChild(new Graphics().rect(-width, -12000, width * 3, 12000).fill(NIGHT));
     // Frames wider than the painting see its reflection sink into the dark on both sides.
     for (const x of [0, width * 2]) {
       const side = this.world.addChild(this.backdrop());
       side.x = x;
       side.scale.x = -1;
     }
+    this.world.addChild(this.backdrop());
+    this.sky = new Sky(this.spot, this.star, this.art('sky_long')!);
+    this.world.addChild(this.sky.back);
     for (const x of [0, width]) {
       const dusk = this.world.addChild(new Sprite({ texture: verticalFade(NIGHT, 'rgba(21,23,47,0)'), anchor: { x: 0.5, y: 1 }, x, y: height / 2 }));
-      dusk.setSize(height * 3, 1300);
+      dusk.setSize(26_000, 1300);
       dusk.rotation = x ? Math.PI / 2 : -Math.PI / 2;
     }
-    this.world.addChild(this.backdrop());
-    this.sky = new Sky(this.spot, this.star);
-    this.world.addChild(this.sky.back);
     this.addLayers(this.world);
     this.addPanda();
     for (let i = 0; i < 5; i++) this.addFog(rand(0, width), -500 - i * 380, rand(6, 11), 0.13, 0x6b5f9a);
@@ -274,18 +274,11 @@ export class SumoScene {
     this.app.stage.addChild(this.world, this.flash);
   }
 
-  /** The painting with what continues it: the night sky above and the wet pavement below. */
+  /** The painted yard and the wet pavement below it. */
   private backdrop() {
     const { width, height } = SCENE;
     const scene = this.art('scene')!;
     const all = new Container();
-    // A flat painting ends at y = 0; its mirror image fades into the night sky above it.
-    if (!this.art('sky')) {
-      const mirror = new Sprite({ texture: scene, width, height });
-      mirror.scale.y *= -1;
-      const fade = new Sprite({ texture: verticalFade(NIGHT, 'rgba(21,23,47,0)'), x: 0, y: -230, width, height: 230 });
-      all.addChild(mirror, new Graphics().rect(0, -height, width, height - 230).fill(NIGHT), fade);
-    }
     // Phones see a little below the painting: the pavement goes on as its own reflection.
     const floor = new Sprite({ texture: this.art('yard') ?? scene, y: height * 2, width, height, tint: 0x9a94a8 });
     floor.scale.y *= -1;
