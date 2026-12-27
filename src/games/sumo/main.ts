@@ -6,16 +6,27 @@ import { Sound } from '../../engine/sound';
 import { BET, DIFFICULTIES, START_BALANCE } from './config';
 import { Hud } from './hud';
 import { SumoScene } from './scene';
+import { pitchOf, type SoundName } from './sounds';
 
 mountHeader('../../');
 
 const round = new CrashRound(START_BALANCE, BET.start, DIFFICULTIES[1]!);
 const scene = new SumoScene();
-const sound = new Sound();
-scene.onImpact = (landed) => sound.play(landed ? 'land' : 'crash');
+const sound = new Sound<SoundName>(new Worker(new URL('./sounds.worker.ts', import.meta.url), { type: 'module' }), { name: 'yard', volume: 0.22 });
+scene.onSound = (name, step) => {
+  // The same clip never sounds quite the same twice.
+  const rate = 0.96 + Math.random() * 0.08;
+  if (name === 'land') {
+    sound.play('land', { rate, volume: 0.7 });
+    sound.play('note', { rate: pitchOf(step), delay: 0.05, volume: 0.5, echo: 0.4 });
+  } else if (name === 'pop') sound.play('pop', { rate: 1 + step * 0.09, volume: 0.6 });
+  else if (name === 'crane') sound.play('crane', { rate, volume: 0.35 });
+  else if (name === 'crash') sound.play('crash', { rate, volume: 1.15 });
+  else sound.play(name, { rate, volume: 0.55 });
+};
 /** Starts switched off for people who ask their system for less motion. */
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const hud = new Hud(round, { go, cashOut, setSound: (on) => (sound.enabled = on), setStill: (on) => (scene.still = on) }, still);
+const hud = new Hud(round, { go, cashOut, setSound: (on) => (sound.enabled = on), setStill: (on) => (scene.still = on) }, still, sound.enabled);
 scene.still = still;
 
 /** ?crash=3 makes the third drop fail: for showing the collapse without waiting for luck. */
@@ -50,15 +61,20 @@ async function end(step: number, payout: number) {
   hud.render();
   hud.announce(payout);
   if (payout > 0) {
-    sound.play('win');
+    sound.play('win', { echo: 0.3 });
     await Promise.all([scene.celebrate(step), pause(1300)]);
   }
   hud.climb(0);
   await scene.reset();
 }
 
-// Scrolling looks down a tall tower. At its ends, and while it is short, the page scrolls as usual.
 const frame = document.querySelector<HTMLElement>('#frame')!;
+// GO and Cash out are heard through what they do.
+frame.addEventListener('click', (e) => {
+  if ((e.target as Element).closest('button:not([data-go], [data-cash]), input')) sound.play('click', { volume: 0.5 });
+});
+
+// Scrolling looks down a tall tower. At its ends, and while it is short, the page scrolls as usual.
 const overScene = (e: Event) => !(e.target as Element).closest('button, .panel, .sheet, .ladder');
 frame.addEventListener(
   'wheel',

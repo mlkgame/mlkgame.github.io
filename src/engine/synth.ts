@@ -1,0 +1,151 @@
+/** Draws sounds sample by sample, so the games ship no audio files. Times are in seconds, pitches in hertz. */
+export const RATE = 44100;
+
+interface Hit {
+  at?: number;
+  volume: number;
+  /** Time in which the sound drops to about a third. */
+  decay: number;
+  attack?: number;
+}
+
+interface Tone extends Hit {
+  freq: number;
+  /** The pitch slides here, covering most of the way in `slide` seconds. */
+  to?: number;
+  slide?: number;
+}
+
+interface Noise extends Hit {
+  pass: 'low' | 'band';
+  freq: number;
+  to?: number;
+  slide?: number;
+  /** Above 1 rings, below 1 is broad. */
+  q?: number;
+}
+
+/** The same numbers every time, so a sound that was checked is the sound that plays. */
+export function dice(seed: number) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** A filter whose pitch can move while it runs. */
+export function filter(pass: 'low' | 'band', q: number) {
+  let low = 0;
+  let band = 0;
+  return (input: number, freq: number) => {
+    const g = Math.tan((Math.PI * Math.min(freq, RATE * 0.45)) / RATE);
+    const high = (input - low - (g + 1 / q) * band) / (1 + g * (g + 1 / q));
+    const mid = g * high + band;
+    band = g * high + mid;
+    const bottom = g * mid + low;
+    low = g * mid + bottom;
+    return pass === 'low' ? bottom : mid / q;
+  };
+}
+
+export class Clip {
+  readonly data: Float32Array<ArrayBuffer>;
+  readonly random: () => number;
+
+  constructor(readonly seconds: number, seed = 1) {
+    this.data = new Float32Array(Math.round(seconds * RATE));
+    this.random = dice(seed);
+  }
+
+  between(min: number, max: number) {
+    return min + this.random() * (max - min);
+  }
+
+  /** Adds `sample(time since the start of the hit)`, shaped by its attack and decay. */
+  private add({ at = 0, volume, decay, attack = 0.001 }: Hit, sample: (t: number) => number) {
+    const from = Math.round(at * RATE);
+    const to = Math.min(this.data.length, from + Math.ceil((attack + decay * 8) * RATE));
+    for (let i = from; i < to; i++) {
+      const t = (i - from) / RATE;
+      const shape = t < attack ? t / attack : Math.exp((attack - t) / decay);
+      this.data[i]! += volume * shape * sample(t);
+    }
+    return this;
+  }
+
+  tone(o: Tone) {
+    const { freq, to = freq, slide = 0.03 } = o;
+    let phase = 0;
+    return this.add(o, (t) => {
+      phase += (2 * Math.PI * (to + (freq - to) * Math.exp(-t / slide))) / RATE;
+      return Math.sin(phase);
+    });
+  }
+
+  noise(o: Noise) {
+    const { pass, freq, to = freq, slide = 0.1, q = 0.7 } = o;
+    const run = filter(pass, q);
+    return this.add(o, (t) => run(this.random() * 2 - 1, to + (freq - to) * Math.exp(-t / slide)));
+  }
+
+  /** Several clean tones at once: what wood, metal and clay do when struck. */
+  strike(o: Hit & { modes: number[] }) {
+    o.modes.forEach((freq, i) => this.tone({ ...o, freq, volume: o.volume / (1 + i * 0.6), decay: o.decay / (1 + i * 0.45) }));
+    return this;
+  }
+
+  /** A plucked string: a short burst of noise that goes round and round and grows softer. */
+  pluck({ at = 0, freq, volume, decay }: Hit & { freq: number }) {
+    const period = RATE / freq;
+    const size = Math.floor(period - 0.5);
+    const tune = period - 0.5 - size;
+    const keep = Math.exp(-1 / (freq * decay));
+    const string = Float32Array.from({ length: size + 1 }, () => this.random() * 2 - 1);
+    // Plucked away from the middle, and with a fingertip rather than a needle.
+    let soft = 0;
+    for (let i = 0; i <= size; i++) string[i] = soft += (string[i]! - soft) * 0.55;
+    const mean = string.reduce((a, b) => a + b, 0) / string.length;
+    string.forEach((v, i) => (string[i] = v - mean));
+    const from = Math.round(at * RATE);
+    const to = Math.min(this.data.length, from + Math.ceil(decay * 7 * RATE));
+    let last = 0;
+    let read = 0;
+    for (let i = from; i < to; i++) {
+      const now = string[read]! * tune + string[(read + 1) % (size + 1)]! * (1 - tune);
+      string[read] = keep * 0.5 * (now + last);
+      last = now;
+      read = (read + 1) % (size + 1);
+      this.data[i]! += volume * now;
+    }
+    return this;
+  }
+
+  /** Rounds off the loudest peaks, sets the level and closes the end without a click. */
+  finish(peak: number, warmth = 1.4) {
+    const { data } = this;
+    const top = data.reduce((m, v) => Math.max(m, Math.abs(v)), 1e-9);
+    const fade = Math.min(data.length, Math.round(0.03 * RATE));
+    for (let i = 0; i < data.length; i++) {
+      const end = Math.min(1, (data.length - 1 - i) / fade);
+      data[i] = (peak * end * Math.tanh((data[i]! / top) * warmth)) / Math.tanh(warmth);
+    }
+    return this;
+  }
+
+  /** Lays the last `seconds` over the start, so the clip can go round without a seam. */
+  loop(seconds: number, peak: number) {
+    const { data } = this;
+    const lap = Math.round(seconds * RATE);
+    const length = data.length - lap;
+    const out = new Clip(length / RATE);
+    for (let i = 0; i < length; i++) {
+      const t = Math.min(1, i / lap);
+      out.data[i] = data[i]! * Math.sqrt(t) + (i < lap ? data[length + i]! * Math.sqrt(1 - t) : 0);
+    }
+    const top = out.data.reduce((m, v) => Math.max(m, Math.abs(v)), 1e-9);
+    for (let i = 0; i < length; i++) out.data[i]! *= peak / top;
+    return out;
+  }
+}

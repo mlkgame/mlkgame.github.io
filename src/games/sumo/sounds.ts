@@ -1,0 +1,133 @@
+import { Clip, filter, RATE } from '../../engine/synth';
+
+/** A big drum: the skin's pitch drops right after the hit. Small speakers only play its upper tones, so those are strong. */
+const drum = (clip: Clip, at: number, volume: number, low = 72) =>
+  clip
+    .tone({ at, freq: low * 2.5, to: low, slide: 0.028, volume, decay: 0.3 })
+    .tone({ at, freq: low * 3.4, to: low * 1.59, slide: 0.02, volume: volume * 0.6, decay: 0.16 })
+    .tone({ at, freq: low * 4, to: low * 2.9, slide: 0.02, volume: volume * 0.5, decay: 0.12 })
+    .noise({ at, pass: 'low', freq: 2200, volume: volume * 0.7, decay: 0.018 });
+
+const wood = (clip: Clip, at: number, volume: number, size = 1) =>
+  clip
+    .strike({ at, modes: [410, 690, 1130, 1720].map((f) => f / size), volume: volume * 0.5, decay: 0.045 * size })
+    .noise({ at, pass: 'band', freq: 1900 / size, q: 0.9, volume, decay: 0.022 * size });
+
+const tile = (clip: Clip, at: number, volume: number) => {
+  const pitch = clip.between(1500, 3400);
+  return clip.strike({ at, modes: [pitch, pitch * 1.47, pitch * 2.09], volume, decay: clip.between(0.012, 0.035) });
+};
+
+/** D major without its half steps: every note goes with every other. */
+const SCALE = [0, 2, 4, 7, 9];
+export const TOP_NOTE = 12;
+const D4 = 293.66;
+
+/** How many times faster the `note` clip plays for floor `step`: one note up per floor, until it would get shrill. */
+export function pitchOf(step: number) {
+  const i = Math.min(TOP_NOTE, step - 1);
+  return 2 ** (Math.floor(i / 5) + SCALE[i % 5]! / 12);
+}
+
+export type SoundName = 'click' | 'release' | 'land' | 'note' | 'crash' | 'win' | 'pop' | 'stomp' | 'crane' | 'yard';
+
+export const SOUNDS: Record<SoundName, () => Clip> = {
+  /** Two sticks of hard wood, for the small buttons. */
+  click: () => new Clip(0.12, 3).strike({ modes: [1180, 1960, 3100], volume: 0.7, decay: 0.014 }).noise({ pass: 'band', freq: 2600, volume: 0.4, decay: 0.004 }).finish(0.5),
+
+  /** The hook opens and the house rushes down. */
+  release: () =>
+    new Clip(0.6, 5)
+      .strike({ modes: [1240, 2130, 3370, 4710], volume: 0.35, decay: 0.045 })
+      .noise({ pass: 'band', freq: 2400, volume: 0.5, decay: 0.01 })
+      .noise({ at: 0.03, pass: 'band', freq: 1300, to: 320, slide: 0.2, q: 1.1, volume: 1.5, attack: 0.22, decay: 0.06 })
+      .finish(0.5),
+
+  /** A house on a house: a drum, beams and roof tiles. */
+  land: () => {
+    const clip = new Clip(1.3, 7);
+    drum(clip, 0, 1);
+    wood(clip, 0.004, 1.1, 1.5);
+    wood(clip, 0.045, 0.55, 1.1);
+    clip.noise({ pass: 'low', freq: 900, to: 260, slide: 0.12, volume: 0.6, decay: 0.12 });
+    for (let i = 0; i < 12; i++) tile(clip, 0.03 + clip.between(0, 0.32) ** 1.2, clip.between(0.04, 0.13));
+    return clip.finish(0.85, 1.8);
+  },
+
+  /** One koto string; the scene plays it higher with every floor. */
+  note: () => new Clip(2.2, 11).pluck({ freq: D4, volume: 1, decay: 0.55 }).pluck({ at: 0.012, freq: D4 * 2.003, volume: 0.25, decay: 0.3 }).finish(0.5, 1),
+
+  /** The tower goes: cracks, falling beams, breaking tiles and a long rumble. */
+  crash: () => {
+    const clip = new Clip(3, 13);
+    drum(clip, 0, 1.1, 58);
+    clip
+      .noise({ pass: 'low', freq: 3200, to: 420, slide: 0.3, volume: 0.9, decay: 0.3 })
+      .noise({ pass: 'low', freq: 150, q: 0.9, volume: 3, attack: 0.08, decay: 0.75 });
+    for (let i = 0; i < 26; i++) {
+      const at = clip.between(0, 1.15) ** 1.4;
+      wood(clip, at, clip.between(0.2, 0.6) * (1 - at * 0.5), clip.between(0.8, 2.2));
+    }
+    for (let i = 0; i < 60; i++) {
+      const at = 0.06 + clip.between(0, 1.35) ** 1.3;
+      tile(clip, at, clip.between(0.04, 0.16) * (1 - at * 0.45));
+    }
+    for (const [at, volume] of [[0.42, 0.6], [0.8, 0.75], [1.12, 0.5]] as const) drum(clip, at, volume, 62);
+    return clip.finish(0.9, 1.9);
+  },
+
+  /** The prize: a run up the koto, a chord, drums and a temple bell. */
+  win: () => {
+    const clip = new Clip(3.6, 17);
+    [0, 4, 7, 9, 12, 16, 19].forEach((n, i) => clip.pluck({ at: i * 0.075, freq: D4 * 2 ** (n / 12), volume: 0.5 + i * 0.05, decay: 0.5 }));
+    for (const n of [0, 7, 12, 16, 24]) clip.pluck({ at: 0.62 + n * 0.0012, freq: D4 * 2 ** (n / 12), volume: 0.55, decay: 0.75 });
+    drum(clip, 0, 0.5);
+    drum(clip, 0.46, 0.35, 88);
+    drum(clip, 0.62, 0.8);
+    clip.strike({ at: 0.62, modes: [587.3, 1181, 1762, 2466, 3230], volume: 0.3, decay: 0.95 });
+    for (let i = 0; i < 26; i++) {
+      const at = 0.66 + clip.between(0, 1.1);
+      clip.tone({ at, freq: 2349 * 2 ** (SCALE[Math.floor(clip.random() * 5)]! / 12), volume: 0.08 * (1.8 - at), decay: 0.07 });
+    }
+    return clip.finish(0.75);
+  },
+
+  /** A house turns into sparks. */
+  pop: () =>
+    new Clip(0.4, 19)
+      .tone({ freq: 330, to: 880, slide: 0.05, volume: 0.6, attack: 0.004, decay: 0.06 })
+      .noise({ pass: 'band', freq: 3000, to: 6000, slide: 0.1, volume: 0.35, attack: 0.01, decay: 0.07 })
+      .finish(0.4),
+
+  /** The wrestler's foot on the podium. */
+  stomp: () => drum(new Clip(0.9, 23), 0, 1, 64).noise({ pass: 'low', freq: 500, volume: 0.7, decay: 0.07 }).finish(0.6),
+
+  /** The crane comes back with the next house on its chain. */
+  crane: () => {
+    const clip = new Clip(0.8, 29);
+    for (const at of [0, 0.09, 0.17, 0.31, 0.5]) {
+      const pitch = clip.between(1700, 2300);
+      clip.strike({ at, modes: [pitch, pitch * 1.52, pitch * 2.31], volume: clip.between(0.2, 0.5), decay: 0.035 });
+    }
+    return clip.finish(0.35);
+  },
+
+  /** The yard at dusk: wind over the walls and the fires in their bowls. */
+  yard: () => {
+    const clip = new Clip(17, 31);
+    const wind = filter('band', 0.8);
+    const whistle = filter('band', 5);
+    const fire = filter('low', 0.7);
+    const { data } = clip;
+    for (let i = 0; i < data.length; i++) {
+      const t = i / RATE;
+      const gust = 0.55 + 0.3 * Math.sin(t * 0.79) + 0.15 * Math.sin(t * 1.97 + 1);
+      const air = clip.random() * 2 - 1;
+      data[i] = wind(air, 190 + 260 * gust) * gust + whistle(air, 520 + 230 * gust) * 0.35 * gust ** 2 + fire(clip.random() * 2 - 1, 130) * 0.8 * (0.8 + 0.2 * Math.sin(t * 5.3));
+    }
+    for (let at = 0; at < clip.seconds - 0.1; at += clip.between(0.03, 0.42)) {
+      clip.noise({ at, pass: 'band', freq: clip.between(1200, 4200), q: 1.5, volume: 3 * clip.random() ** 3 + 0.15, decay: clip.between(0.002, 0.009) });
+    }
+    return clip.loop(1.5, 0.5);
+  },
+};

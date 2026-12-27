@@ -189,6 +189,12 @@ img {
   white-space: nowrap;
 }
 
+.lang,
+.burger {
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+}
+
 .pill.primary {
   background: var(--accent);
   color: #000;
@@ -306,6 +312,8 @@ main > .title {
   content: '';
   position: absolute;
   inset: 0;
+  /* Above the bottom gradient and the logo. */
+  z-index: 2;
   border: 1px solid var(--line);
   border-radius: inherit;
   transition: border-color 0.2s;
@@ -364,12 +372,31 @@ a.card:hover .mark {
   top: 20.6px;
   right: 20.4px;
   display: flex;
-  gap: 10px;
-  padding: 0 20px;
+  justify-content: center;
+  width: 120px;
+  overflow: hidden;
   translate: 50% -50%;
   rotate: 45deg;
   background: red;
   font: italic 900 14px/17px var(--display);
+}
+
+.ribbon .row {
+  display: flex;
+  flex: none;
+  animation: ribbon 1.6s linear infinite;
+}
+
+.ribbon b {
+  padding-inline: 5px;
+  font-weight: inherit;
+}
+
+/* One word of seven, so the loop has no seam. */
+@keyframes ribbon {
+  to {
+    transform: translateX(calc(-100% / 7));
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -378,5 +405,9 @@ a.card:hover .mark {
   *::after {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+  }
+
+  .ribbon .row {
+    animation: none;
   }
 }

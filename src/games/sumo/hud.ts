@@ -43,7 +43,7 @@ export class Hud {
   private rungs: { label: HTMLElement; dot: HTMLElement }[] = [];
   private rungsFor = '';
 
-  constructor(private round: CrashRound, actions: Actions, still: boolean) {
+  constructor(private round: CrashRound, actions: Actions, still: boolean, sound: boolean) {
     this.root.innerHTML = `
       <div class="top">
         <img class="game-logo" src="${logo}" width="115" height="65" alt="Sumo Stack" />
@@ -81,7 +81,7 @@ export class Hud {
       </div>
       <div class="sheet" data-sheet="settings" hidden>
         <h2>Settings</h2>
-        <label>Sound<input type="checkbox" data-sound checked /></label>
+        <label>Sound<input type="checkbox" data-sound ${sound ? 'checked' : ''} /></label>
         <label>Animation off<input type="checkbox" data-still ${still ? 'checked' : ''} /></label>
       </div>
       <div class="panel">

@@ -71,8 +71,8 @@ export class SumoScene {
   /** Height in pixels the controls take at the bottom of the frame. */
   controls = () => 92;
 
-  /** Called on the frame a house hits something, for sound. */
-  onImpact?: (landed: boolean) => void;
+  /** Called on the frame something can be heard. `step` is the floor it happens on. */
+  onSound?: (name: 'release' | 'land' | 'crash' | 'pop' | 'stomp' | 'crane', step: number) => void;
 
   /** Everything painted: moves with the camera. Units are scene.png pixels. */
   private world = new Container();
@@ -222,7 +222,10 @@ export class SumoScene {
     this.tower.addChild(this.makeHouse()).y = SCENE.handsY - towerY;
     this.wrestler = new Wrestler(this.art('sumo')!, SCENE.sumo.width);
     this.wrestler.view.x = SCENE.sumo.x - centerX;
-    this.wrestler.onStomp = (side) => this.dust(centerX + side * 165, SCENE.feetY, 0.5);
+    this.wrestler.onStomp = (side) => {
+      this.dust(centerX + side * 165, SCENE.feetY, 0.5);
+      this.onSound?.('stomp', 0);
+    };
     this.tower.addChild(this.wrestler.view);
     this.standWrestler();
     const shadow = new Sprite({ texture: this.spot, anchor: 0.5, x: SCENE.sumo.x + SCENE.sumo.width / 2, y: SCENE.feetY - 2, tint: 0, alpha: 0.75 });
@@ -498,6 +501,7 @@ export class SumoScene {
     this.tower.addChildAt(house, 0);
     this.hanging = null;
     if (!this.still) {
+      this.onSound?.('release', step);
       this.wrestler.brace();
       this.panda.watch();
     }
@@ -515,6 +519,7 @@ export class SumoScene {
       await gsap.to(this.crane, { duration: Math.max(0.01, delay) });
       this.crane.y = Math.min(this.crane.y, this.craneFor(step) - 560);
       this.hangHouse();
+      if (!this.still) this.onSound?.('crane', step);
       await gsap.to(this.crane, { y: this.craneFor(step), duration: 0.65, ease: 'back.out(1.15)', overwrite: true });
     };
     this.loaded = move();
@@ -531,7 +536,7 @@ export class SumoScene {
     this.swayTower(0);
     // Join the swaying tower from where the house touched it.
     gsap.from(floor, { x: 2 * restX - house.x, duration: 0.3, ease: 'sine.out' });
-    this.onImpact?.(true);
+    this.onSound?.('land', step);
     if (!this.still) {
       this.wrestler.hit(step);
       this.panda.approve();
@@ -574,7 +579,7 @@ export class SumoScene {
     this.tag.visible = false;
     await gsap.to(house, { y: top + 6, x: side * 135, rotation: side * 0.12, duration: 0.36, ease: 'power2.in' });
 
-    this.onImpact?.(false);
+    this.onSound?.('crash', step);
     if (!this.still) {
       this.wrestler.duck();
       this.panda.startle();
@@ -650,7 +655,9 @@ export class SumoScene {
       show
         .call(() => {
           this.houses.splice(this.houses.indexOf(floor), 1);
-          if (i < seen) this.burst(SCENE.centerX + view.x, SCENE.towerY + y - 130, 26, 420);
+          if (i >= seen || this.still) return;
+          this.burst(SCENE.centerX + view.x, SCENE.towerY + y - 130, 26, 420);
+          this.onSound?.('pop', i + 1);
         }, undefined, at)
         .to(view.scale, { x: 1.08, y: 1.08, duration: 0.08 }, at)
         .to(view.scale, { x: 0.4, y: 0.4, duration: 0.24, ease: 'power2.in' }, at + 0.08)
