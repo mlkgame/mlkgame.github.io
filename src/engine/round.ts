@@ -19,7 +19,6 @@ export interface RoundResult {
 export class CrashRound {
   phase: Phase = 'idle';
   step = 0;
-  history: RoundResult[] = [];
   private crashAt = Infinity;
   private pending: Drop | null = null;
 
@@ -79,8 +78,6 @@ export class CrashRound {
   private finish(payout: number): RoundResult {
     const result = { difficulty: this.difficulty.label, bet: this.bet, multiplier: this.multiplier, payout };
     this.balance += payout;
-    this.history.unshift(result);
-    this.history.length = Math.min(this.history.length, 30);
     this.phase = 'idle';
     this.step = 0;
     return result;

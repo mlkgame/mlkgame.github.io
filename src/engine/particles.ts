@@ -40,6 +40,11 @@ export class Particles extends Container {
     this.live.push({ ...p, sprite, age: 0, phase: Math.random() * Math.PI * 2 });
   }
 
+  clear() {
+    for (const p of this.live) p.age = p.life;
+    this.update(0);
+  }
+
   update(dt: number) {
     for (let i = this.live.length - 1; i >= 0; i--) {
       const p = this.live[i]!;

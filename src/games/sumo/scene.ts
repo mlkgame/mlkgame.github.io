@@ -17,7 +17,7 @@ const CABLE = 700;
 /** The hook, from the crane's pivot. The house rocks around it. */
 const HOOK = CABLE - HOUSE_HEIGHT - 78;
 /** The crane swings this far to each side, in radians, once every PERIOD seconds. */
-const SWING = 0.075;
+const SWING = 0.0975;
 const PERIOD = 2.7;
 const GRAVITY = 4200;
 
@@ -28,6 +28,13 @@ class Pendulum {
   private last: { x: number; y: number; vx: number; vy: number } | null = null;
 
   constructor(private length: number, private damping: number) {}
+
+  /** Hangs straight, as if nothing had ever moved. */
+  rest() {
+    this.angle = this.speed = 0;
+    this.last = null;
+    return 0;
+  }
 
   step(x: number, y: number, wind: number, dt: number) {
     const { last, length } = this;
@@ -57,7 +64,7 @@ const rand = (min: number, max: number) => min + Math.random() * (max - min);
 
 export class SumoScene {
   readonly app = new Application();
-  calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  private stillness = false;
 
   /** Height in pixels the controls take at the bottom of the frame. */
   controls = () => 92;
@@ -103,6 +110,22 @@ export class SumoScene {
   private time = 0;
   private leafTimer = 0;
   private viewScale = 1;
+
+  /** Animation off: nothing sways, flickers or flies, and houses are simply there. */
+  get still() {
+    return this.stillness;
+  }
+
+  set still(on: boolean) {
+    this.stillness = on;
+    // Moves still run in order, only too fast to see.
+    gsap.globalTimeline.timeScale(on ? 25 : 1);
+    if (on) {
+      this.back.clear();
+      this.front.clear();
+    }
+    if (this.tag.visible) this.beat();
+  }
 
   async init(host: HTMLElement) {
     await this.app.init({
@@ -257,14 +280,17 @@ export class SumoScene {
   private wind(offset: number) {
     const t = this.time + offset;
     const gust = 0.55 + 0.45 * Math.sin(t * 0.43) * Math.sin(t * 0.17 + 1);
-    return (this.calm ? 0.25 : 1) * gust * (Math.sin(t * 1.9) + 0.45 * Math.sin(t * 3.7) + 0.35);
+    if (this.still) return 0;
+    return gust * (Math.sin(t * 1.9) + 0.45 * Math.sin(t * 3.7) + 0.35);
   }
 
   private update(dt: number) {
-    this.time += dt;
+    // The clock of everything that moves on its own.
+    const flow = this.still ? 0 : dt;
+    this.time += flow;
     const { time, camera, viewScale } = this;
     const { width, height } = this.app.screen;
-    const shake = this.calm ? 0 : camera.shake;
+    const shake = this.still ? 0 : camera.shake;
     this.world.position.set(
       width / 2 - SCENE.centerX * viewScale + rand(-1, 1) * shake * viewScale,
       height - (SCENE.height - camera.y + camera.look) * viewScale + rand(-1, 1) * shake * viewScale,
@@ -274,7 +300,7 @@ export class SumoScene {
       const t = time + seed;
       sprite.alpha = base * (0.82 + 0.1 * Math.sin(t * 9.1) + 0.08 * Math.sin(t * 23.7) + 0.08 * Math.sin(t * 3.3));
     }
-    this.fog.forEach((f, i) => (f.x += Math.sin(time * 0.12 + i * 1.7) * 14 * dt));
+    this.fog.forEach((f, i) => (f.x += Math.sin(time * 0.12 + i * 1.7) * 14 * flow));
 
     this.swayTower(dt);
     for (const { sprite, angle, seed } of this.swinging) {
@@ -289,10 +315,11 @@ export class SumoScene {
   }
 
   private spawnAmbient(dt: number) {
+    if (this.still) return;
     const top = this.camera.look - this.camera.y;
     this.leafTimer -= dt;
     if (this.leafTimer <= 0) {
-      this.leafTimer = this.calm ? 1.4 : rand(0.12, 0.4);
+      this.leafTimer = rand(0.12, 0.4);
       const near = Math.random() < 0.3;
       (near ? this.front : this.back).spawn(pick(this.leaves), {
         x: rand(100, 1500), y: top - 30, vx: rand(20, 90), vy: rand(70, 130) * (near ? 1.5 : 1),
@@ -331,7 +358,7 @@ export class SumoScene {
     const { houses, time } = this;
     this.tall += (houses.length - this.tall) * Math.min(1, dt * 5);
     const tall = Math.max(1, this.tall);
-    const bend = (this.calm ? 0.2 : 1) * Math.min(20, 1.6 * tall) * (Math.sin(time * 1.3) + this.sway.impulse * 0.7 * Math.sin(time * 11));
+    const bend = (this.still ? 0 : 1) * Math.min(20, 1.6 * tall) * (Math.sin(time * 1.3) + this.sway.impulse * 0.7 * Math.sin(time * 11));
     houses.forEach(({ view, x }, i) => {
       const part = Math.min(1.2, (i + 1) / tall);
       view.x = x + bend * part * part;
@@ -341,8 +368,9 @@ export class SumoScene {
 
   private swingCrane(dt: number) {
     const { crane, load, time } = this;
-    crane.rotation = (this.calm ? 0.3 : 1) * SWING * Math.sin((time / PERIOD) * Math.PI * 2);
-    if (!dt) return;
+    crane.rotation = this.still ? 0 : SWING * Math.sin((time / PERIOD) * Math.PI * 2);
+    if (this.still) load.rotation = this.loadPendulum.rest();
+    if (!dt || this.still) return;
     const x = crane.x - Math.sin(crane.rotation) * HOOK;
     const y = crane.y + Math.cos(crane.rotation) * HOOK;
     load.rotation = this.loadPendulum.step(x, y, this.wind(0) * 0.25, dt) - crane.rotation;
@@ -355,7 +383,7 @@ export class SumoScene {
       const { x, y } = this.world.toLocal(sprite.position, house);
       const turn = house.parent === this.load ? this.crane.rotation + this.load.rotation + house.rotation : house.rotation;
       // A lantern hangs straight down whatever its house does.
-      sprite.rotation = pendulum.step(x, y, this.wind(sprite.x * 0.002) * 3.2, dt) - turn;
+      sprite.rotation = (this.still ? pendulum.rest() : pendulum.step(x, y, this.wind(sprite.x * 0.002) * 3.2, dt)) - turn;
     }
   }
 
@@ -452,6 +480,7 @@ export class SumoScene {
   }
 
   private impact(x: number, y: number, power: number) {
+    if (this.still) return;
     gsap.fromTo(this.camera, { shake: 9 * power }, { shake: 0, duration: 0.35 * power, overwrite: 'auto' });
     for (let i = 0; i < 22 * power; i++) {
       const side = Math.random() < 0.5 ? -1 : 1;
@@ -480,7 +509,7 @@ export class SumoScene {
     falling.forEach((h) => this.tower.addChild(h));
     this.reload(step, 0.5);
     this.debris(SCENE.centerX + side * 130, SCENE.towerY + top);
-    gsap.fromTo(this.flash, { alpha: 0.5 }, { alpha: 0, duration: 0.7 });
+    if (!this.still) gsap.fromTo(this.flash, { alpha: 0.5 }, { alpha: 0, duration: 0.7 });
     this.impact(SCENE.centerX + side * 120, SCENE.towerY + top, 2.2);
 
     // A beat of slow motion on the hit, then everything goes.
@@ -500,6 +529,7 @@ export class SumoScene {
   }
 
   private debris(x: number, y: number) {
+    if (this.still) return;
     for (let i = 0; i < 46; i++) {
       this.front.spawn(this.shards[i % this.shards.length]!, {
         x: x + rand(-160, 160), y: y + rand(-90, 20), vx: rand(-620, 620), vy: rand(-900, -150), gravity: 1700,
@@ -517,21 +547,50 @@ export class SumoScene {
     this.tag.position.set(SCENE.centerX + Math.min(320, visible - 150), this.floorY(step) - 285);
     this.tag.rotation = 0.206;
     this.tag.visible = true;
-    gsap.killTweensOf(this.tag.scale);
-    gsap.fromTo(this.tag.scale, { x: 0.2, y: 0.2 }, { x: 1, y: 1, duration: 0.5, ease: 'back.out(2.6)' });
-    // It keeps beating until the next drop.
-    const beat = this.calm ? 1.03 : 1.13;
-    gsap.to(this.tag.scale, { x: beat, y: beat, duration: 0.42, delay: 0.5, ease: 'sine.inOut', repeat: -1, yoyo: true });
+    this.beat();
   }
 
-  celebrate(step: number) {
-    void this.lookUp();
-    const y = this.floorY(step) - 150;
-    for (let i = 0; i < 90; i++) {
+  /** Pops the sign up, then keeps it beating until the next drop. */
+  private beat() {
+    const { scale } = this.tag;
+    gsap.killTweensOf(scale);
+    scale.set(1);
+    if (this.still) return;
+    gsap.fromTo(scale, { x: 0.2, y: 0.2 }, { x: 1, y: 1, duration: 0.5, ease: 'back.out(2.6)' });
+    gsap.to(scale, { x: 1.13, y: 1.13, duration: 0.42, delay: 0.5, ease: 'sine.inOut', repeat: -1, yoyo: true });
+  }
+
+  /** The prize: fireworks at the top while the houses go one by one, before the camera moves down. */
+  async celebrate(step: number) {
+    await this.lookUp();
+    this.burst(SCENE.centerX, this.floorY(step) - 150, 90, 760);
+    const show = gsap.timeline({ delay: 0.3 });
+    // Only the top of the tower is in view; the rest goes with the last house seen.
+    const seen = Math.ceil(this.app.screen.height / this.viewScale / SCENE.floor);
+    [...this.houses].reverse().forEach((floor, i) => {
+      const { view } = floor;
+      const at = Math.min(i, seen) * 0.14;
+      const y = view.y;
+      show
+        .call(() => {
+          this.houses.splice(this.houses.indexOf(floor), 1);
+          if (i < seen) this.burst(SCENE.centerX + view.x, SCENE.towerY + y - 130, 26, 420);
+        }, undefined, at)
+        .to(view.scale, { x: 1.08, y: 1.08, duration: 0.08 }, at)
+        .to(view.scale, { x: 0.4, y: 0.4, duration: 0.24, ease: 'power2.in' }, at + 0.08)
+        .to(view, { y: y - 80, alpha: 0, duration: 0.24, ease: 'power2.in' }, at + 0.08)
+        .call(() => view.destroy({ children: true }), undefined, at + 0.34);
+    });
+    await show;
+  }
+
+  private burst(x: number, y: number, count: number, speed: number) {
+    if (this.still) return;
+    for (let i = 0; i < count; i++) {
       const a = rand(0, Math.PI * 2);
-      const v = rand(150, 760);
+      const v = rand(speed * 0.2, speed);
       this.front.spawn(this.spot, {
-        x: SCENE.centerX, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 200, gravity: 620, drag: 0.8, life: rand(0.8, 1.7),
+        x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 200, gravity: 620, drag: 0.8, life: rand(0.8, 1.7),
         scale: rand(0.12, 0.3), endScale: 0.03, tint: [0xffd45a, 0xfff2c0, 0xff8a3a][i % 3]!, blend: 'add',
       });
     }

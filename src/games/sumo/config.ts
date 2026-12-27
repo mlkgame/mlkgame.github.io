@@ -8,8 +8,7 @@ export const DIFFICULTIES: Difficulty[] = [
 ];
 
 /** Cents. */
-export const BETS = [100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000];
-export const START_BET = 1000;
+export const BET = { min: 1000, max: 100_000, step: 1000, start: 1000 };
 export const START_BALANCE = 100_000_000;
 export const TOP_UP = 1_000_000;
 

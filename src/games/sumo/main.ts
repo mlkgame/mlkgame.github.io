@@ -3,17 +3,20 @@ import './game.css';
 import { mountHeader } from '../../site/header';
 import { CrashRound } from '../../engine/round';
 import { Sound } from '../../engine/sound';
-import { DIFFICULTIES, START_BALANCE, START_BET } from './config';
+import { BET, DIFFICULTIES, START_BALANCE } from './config';
 import { Hud } from './hud';
 import { SumoScene } from './scene';
 
 mountHeader('../../');
 
-const round = new CrashRound(START_BALANCE, START_BET, DIFFICULTIES[1]!);
+const round = new CrashRound(START_BALANCE, BET.start, DIFFICULTIES[1]!);
 const scene = new SumoScene();
 const sound = new Sound();
 scene.onImpact = (landed) => sound.play(landed ? 'land' : 'crash');
-const hud = new Hud(round, { go, cashOut, setSound: (on) => (sound.enabled = on), setCalm: (on) => (scene.calm = on) }, scene.calm);
+/** Starts switched off for people who ask their system for less motion. */
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const hud = new Hud(round, { go, cashOut, setSound: (on) => (sound.enabled = on), setStill: (on) => (scene.still = on) }, still);
+scene.still = still;
 
 /** ?crash=3 makes the third drop fail: for showing the collapse without waiting for luck. */
 const forced = Number(new URLSearchParams(location.search).get('crash')) || undefined;
@@ -23,7 +26,8 @@ async function go() {
   if (!round.canDrop || hud.locked) return;
   const drop = round.drop(forced);
   hud.lock(true);
-  await scene.drop(drop.step, drop.landed);
+  // With animation off a drop takes no time: the pause keeps a double click from being two drops.
+  await Promise.all([scene.drop(drop.step, drop.landed), pause(300)]);
   const reached = round.multipliers[drop.step - 1]!;
   const result = round.settle();
   if (drop.landed) {
@@ -47,8 +51,7 @@ async function end(step: number, payout: number) {
   hud.announce(payout);
   if (payout > 0) {
     sound.play('win');
-    scene.celebrate(step);
-    await pause(1300);
+    await Promise.all([scene.celebrate(step), pause(1300)]);
   }
   hud.climb(0);
   await scene.reset();

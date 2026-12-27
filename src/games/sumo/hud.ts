@@ -1,5 +1,6 @@
 import gsap from 'gsap';
 import { money } from '../../engine/money';
+import { RTP, ladder } from '../../engine/math';
 import type { CrashRound } from '../../engine/round';
 import chevron from '../../site/icons/chevron-down.svg';
 import down from '../../site/icons/ladder-down.svg';
@@ -8,12 +9,13 @@ import expand from '../../site/icons/expand.svg';
 import gear from '../../site/icons/gear.svg';
 import knob from '../../site/icons/ladder-knob.svg';
 import list from '../../site/icons/list.svg';
+import shrink from '../../site/icons/shrink.svg';
 import shineCash from '../../site/icons/shine-cash.svg';
 import shineGo from '../../site/icons/shine-go.svg';
 import up from '../../site/icons/ladder-up.svg';
 import user from '../../site/icons/user.svg';
 import logo from '../../site/img/logo-grand-stack.webp';
-import { BETS, DIFFICULTIES, TOP_UP } from './config';
+import { BET, DIFFICULTIES, TOP_UP } from './config';
 
 /** Rungs shown from the knob up, and the distance between them in pixels. */
 const ROWS = 5;
@@ -24,11 +26,12 @@ interface Actions {
   go(): void;
   cashOut(): void;
   setSound(on: boolean): void;
-  setCalm(on: boolean): void;
+  setStill(on: boolean): void;
 }
 
 export class Hud {
   locked = true;
+  private still = false;
   private root = document.querySelector<HTMLElement>('#hud')!;
   private frame = document.querySelector<HTMLElement>('#frame')!;
   /** Floors built, as the ladder shows them. */
@@ -40,7 +43,7 @@ export class Hud {
   private rungs: { label: HTMLElement; dot: HTMLElement }[] = [];
   private rungsFor = '';
 
-  constructor(private round: CrashRound, actions: Actions, calm: boolean) {
+  constructor(private round: CrashRound, actions: Actions, still: boolean) {
     this.root.innerHTML = `
       <div class="top">
         <img class="game-logo" src="${logo}" width="120" height="60" alt="Grand Stack" />
@@ -60,11 +63,26 @@ export class Hud {
         <ol data-ladder aria-label="Multipliers"></ol>
       </div>
       <p class="toast" role="status" data-toast></p>
-      <div class="sheet" data-sheet="history" hidden><h2>Last rounds</h2><ul data-history></ul></div>
+      <div class="sheet rules" data-sheet="rules" hidden>
+        <h2>How to play</h2>
+        <ol>
+          <li>Choose your bet and difficulty.</li>
+          <li>Press GO. The crane drops a house on the tower.</li>
+          <li>Every house that lands raises the multiplier.</li>
+          <li>Press Cash out between drops to win your bet times the multiplier.</li>
+          <li>If a house falls, the round ends and the bet is lost.</li>
+        </ol>
+        <table>
+          <thead><tr><th>Difficulty</th><th>Floors</th><th>Lands</th><th>Top win</th></tr></thead>
+          <tbody>${DIFFICULTIES.map((d) => `<tr><td>${d.label}</td><td>${d.steps}</td><td>${Math.round(d.land * 100)}%</td><td>x${ladder(d).at(-1)!.toFixed(2)}</td></tr>`).join('')}</tbody>
+        </table>
+        <p>Lands is the chance that one drop holds. The top floor pays out by itself. Average return: ${(RTP * 100).toFixed(1)}%.</p>
+        <p>This is a demo with play money.</p>
+      </div>
       <div class="sheet" data-sheet="settings" hidden>
         <h2>Settings</h2>
         <label>Sound<input type="checkbox" data-sound checked /></label>
-        <label>Less motion<input type="checkbox" data-calm ${calm ? 'checked' : ''} /></label>
+        <label>Animation off<input type="checkbox" data-still ${still ? 'checked' : ''} /></label>
       </div>
       <div class="panel">
         <div class="cell balance">
@@ -72,17 +90,18 @@ export class Hud {
           <div class="value"><span class="coin">$</span><strong data-balance></strong></div>
         </div>
         <div class="cell difficulty">
-          <div><span class="dim">Difficulty</span><strong data-difficulty aria-live="polite"></strong></div>
+          <button class="pick" data-levels aria-haspopup="true" aria-expanded="false"><span class="dim">Difficulty</span><strong data-difficulty aria-live="polite"></strong></button>
           <div class="arrows">
             <button data-level="1" aria-label="Harder"><img class="flip" src="${chevron}" width="16" height="16" alt="" /></button>
             <button data-level="-1" aria-label="Easier"><img src="${chevron}" width="16" height="16" alt="" /></button>
           </div>
+          <div class="levels" role="group" aria-label="Difficulty" hidden>${DIFFICULTIES.map((d, i) => `<button data-pick="${i}">${d.label}</button>`).join('')}</div>
         </div>
         <div class="cell bet">
           <div class="row"><span class="dim">Bet</span><button class="link" data-max>Max</button></div>
           <div class="value">
             <button class="coin soft" data-bet="-1" aria-label="Lower bet">-</button>
-            <span class="coin">$</span><strong data-bet-value></strong>
+            <span class="sum"><span class="coin">$</span><strong data-bet-value></strong></span>
             <button class="coin soft" data-bet="1" aria-label="Raise bet">+</button>
           </div>
         </div>
@@ -92,16 +111,27 @@ export class Hud {
           <span class="value"><span class="coin">$</span><strong data-payout></strong></span>
         </button>
         <span class="go-ring"><button class="go" data-go>GO<img class="shine" src="${shineGo}" width="38" height="84" alt="" /></button></span>
-        <button class="cell icon" data-open="history" aria-label="Last rounds" aria-expanded="false"><img src="${list}" width="24" height="24" alt="" /></button>
+        <button class="cell icon" data-open="rules" aria-label="Rules" aria-expanded="false"><img src="${list}" width="24" height="24" alt="" /></button>
         <button class="cell icon" data-open="settings" aria-label="Settings" aria-expanded="false"><img src="${gear}" width="24" height="24" alt="" /></button>
       </div>`;
 
     this.on('[data-go]', actions.go);
     this.on('[data-cash]', actions.cashOut);
     this.on('[data-topup]', () => (round.balance += TOP_UP));
-    this.on('[data-max]', () => (round.bet = BETS.findLast((b) => b <= round.balance) ?? BETS[0]!));
-    this.on('[data-bet]', (el) => (round.bet = this.shift(BETS, round.bet, Number(el.dataset['bet']))));
+    this.on('[data-max]', () => (round.bet = this.betOf(Math.floor(round.balance / BET.step) * BET.step)));
+    this.on('[data-bet]', (el) => (round.bet = this.betOf(round.bet + Number(el.dataset['bet']) * BET.step)));
     this.on('[data-level]', (el) => (round.difficulty = this.shift(DIFFICULTIES, round.difficulty, Number(el.dataset['level']))));
+    this.on('[data-pick]', (el) => {
+      round.difficulty = DIFFICULTIES[Number(el.dataset['pick'])]!;
+      this.showLevels(false);
+      this.el('[data-levels]').focus();
+    });
+    this.el('[data-levels]').addEventListener('click', () => this.showLevels(Boolean(this.el('.levels').hidden)));
+    document.addEventListener('pointerdown', (e) => {
+      const at = e.target as Element;
+      if (!at.closest('.difficulty')) this.showLevels(false);
+      if (!at.closest('.sheet, [data-open]')) this.toggleSheet('');
+    });
     this.on('[data-peek]', (el) => {
       const at = Math.max(0, Math.min(round.multipliers.length - ROWS + 1, this.floor + this.peek + Number(el.dataset['peek'])));
       this.peek = at - this.floor;
@@ -109,13 +139,30 @@ export class Hud {
     });
     this.on('[data-open]', (el) => this.toggleSheet(el.dataset['open']!));
     this.el('[data-sound]').addEventListener('change', (e) => actions.setSound((e.target as HTMLInputElement).checked));
-    this.el('[data-calm]').addEventListener('change', (e) => actions.setCalm((e.target as HTMLInputElement).checked));
-    document.addEventListener('keydown', (e) => e.key === 'Escape' && this.toggleSheet(''));
+    const animation = this.el('[data-still]');
+    const setStill = (on: boolean) => {
+      this.still = on;
+      this.frame.classList.toggle('still', on);
+      actions.setStill(on);
+    };
+    animation.addEventListener('change', (e) => setStill((e.target as HTMLInputElement).checked));
+    setStill(still);
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      this.toggleSheet('');
+      this.showLevels(false);
+    });
 
     const full = this.el('[data-full]');
     // iPhone Safari cannot put a page element in full screen.
     if (!document.fullscreenEnabled) full.hidden = true;
     full.addEventListener('click', () => void (document.fullscreenElement ? document.exitFullscreen() : this.frame.requestFullscreen()));
+
+    document.addEventListener('fullscreenchange', () => {
+      const on = Boolean(document.fullscreenElement);
+      full.querySelector('img')!.src = on ? shrink : expand;
+      full.setAttribute('aria-label', on ? 'Exit full screen' : 'Full screen');
+    });
 
     this.startFeed();
     this.render();
@@ -123,6 +170,10 @@ export class Hud {
 
   lock(locked: boolean) {
     this.locked = locked;
+    if (locked && this.peek) {
+      this.peek = 0;
+      this.moveBelt();
+    }
     this.render();
   }
 
@@ -132,7 +183,7 @@ export class Hud {
     this.peek = 0;
     this.renderLadder();
     this.moveBelt();
-    if (floor) gsap.fromTo(this.el('.knob'), { scale: 1.45 }, { scale: 1, duration: 0.5, ease: 'back.out(3)', overwrite: true });
+    if (floor) gsap.fromTo(this.el('.knob img'), { scale: 1.45 }, { scale: 1, duration: 0.5, ease: 'back.out(3)', overwrite: true });
   }
 
   render() {
@@ -145,10 +196,12 @@ export class Hud {
     this.button('[data-go]').disabled = locked || !round.canDrop;
     this.button('[data-cash]').disabled = locked || round.phase !== 'waiting';
     this.button('[data-topup]').disabled = this.button('[data-max]').disabled = !idle;
-    this.each('[data-bet]', (b) => (b.disabled = !idle || this.shift(BETS, round.bet, Number(b.dataset['bet'])) === round.bet));
+    this.each('[data-bet]', (b) => (b.disabled = !idle || this.betOf(round.bet + Number(b.dataset['bet']) * BET.step) === round.bet));
     this.each('[data-level]', (b) => (b.disabled = !idle || this.shift(DIFFICULTIES, round.difficulty, Number(b.dataset['level'])) === round.difficulty));
+    this.button('[data-levels]').disabled = !idle;
+    if (!idle) this.showLevels(false);
+    this.each('[data-pick]', (b) => b.setAttribute('aria-pressed', String(DIFFICULTIES[Number(b.dataset['pick'])] === round.difficulty)));
     this.renderLadder();
-    this.renderHistory();
   }
 
   announce(payout: number) {
@@ -214,14 +267,18 @@ export class Hud {
     this.el('.knob').style.opacity = away > ROWS - 0.5 || away < -1 ? '0' : '1';
   }
 
-  private renderHistory() {
-    this.el('[data-history]').innerHTML =
-      this.round.history
-        .map((r) => `<li><span>${r.difficulty}, bet $${money(r.bet)}</span><strong class="${r.payout ? 'win' : 'lose'}">${r.payout ? `x${r.multiplier.toFixed(2)} +$${money(r.payout)}` : 'Fell'}</strong></li>`)
-        .join('') || '<li class="empty">Press GO to play your first round.</li>';
+  private showLevels(open: boolean) {
+    this.el('.levels').hidden = !open;
+    this.el('[data-levels]').setAttribute('aria-expanded', String(open));
+    if (open) this.toggleSheet('');
+  }
+
+  private betOf(cents: number) {
+    return Math.min(BET.max, Math.max(BET.min, cents));
   }
 
   private toggleSheet(name: string) {
+    if (name) this.showLevels(false);
     this.root.querySelectorAll<HTMLElement>('[data-sheet]').forEach((s) => (s.hidden = s.dataset['sheet'] !== name || !s.hidden));
     this.each('[data-open]', (b) => b.setAttribute('aria-expanded', String(!this.el(`[data-sheet="${b.dataset['open']}"]`).hidden)));
   }
@@ -232,8 +289,18 @@ export class Hud {
       const name = NAMES[Math.floor(Math.random() * NAMES.length)];
       return `<span class="won"><img src="${user}" width="10" height="10" alt="" />${name}<strong>+$${money(Math.round(Math.random() ** 3 * 4_000_000) + 1000)}</strong></span>`;
     };
-    const half = Array.from({ length: 8 }, win).join('');
-    this.el('[data-wins]').innerHTML = half + half;
+    const track = this.el('[data-wins]');
+    track.innerHTML = Array.from({ length: 12 }, win).join('');
+    // Each new win slides in first and pushes the others to the right.
+    const next = () => {
+      setTimeout(next, 1200 + Math.random() * 2200);
+      if (document.hidden) return;
+      track.insertAdjacentHTML('afterbegin', win());
+      track.lastElementChild!.remove();
+      const width = (track.firstElementChild as HTMLElement).offsetWidth;
+      if (width && !this.still) track.animate([{ transform: `translateX(${-width}px)` }, { transform: 'none' }], { duration: 650, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    };
+    next();
     let online = 32498;
     setInterval(() => {
       online += Math.round((Math.random() - 0.5) * 30);
