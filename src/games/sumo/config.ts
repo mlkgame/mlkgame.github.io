@@ -140,8 +140,11 @@ export function restingPlace(x: number, below: number, random = Math.random) {
   return { x: rest, tilt: within(CROOKED.tilt, (rest - below) * 0.0005 + 0.038 * either()) };
 }
 
-/** Share of the landings that all but fail before they hold, at most one in a round. Only for the eye: the drop has been decided. */
-export const CLOSE_CALL = 0.06;
+/**
+ * Some landings all but fail before they hold. Only for the eye: the drop has been decided.
+ * Every calm landing adds this much to the chance of the next one, so it comes about once in seven and never stays away for long.
+ */
+export const CLOSE_CALL = 0.05;
 
 /**
  * sky_long.png, the painted sky above the yard: it is as wide as the scene, and its bottom melts into the top of scene.png.

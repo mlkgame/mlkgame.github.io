@@ -48,20 +48,19 @@ const asked = (name: string) => Number(new URLSearchParams(location.search).get(
 const forced = asked('crash');
 round.forceGoldenAt = asked('gold');
 const closeAt = asked('close');
-/** This round has had its close call. */
-let scared = false;
+/** Landings since the last close call. */
+let calm = 0;
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 async function go() {
   if (!round.canDrop || hud.locked) return;
   const drop = round.drop(forced);
   hud.lock(true);
-  // With animation off a drop takes no time: the pause keeps a double click from being two drops.
-  if (drop.step === 1) scared = false;
   // The golden house and the last floor have their own show.
   const plain = drop.landed && !drop.golden && drop.step < round.difficulty.steps;
-  const close = plain && (drop.step === closeAt || (!scared && drop.step > 1 && Math.random() < CLOSE_CALL));
-  scared ||= close;
+  const close = plain && (drop.step === closeAt || (drop.step > 1 && Math.random() < calm * CLOSE_CALL));
+  if (plain) calm = close ? 0 : calm + 1;
+  // With animation off a drop takes no time: the pause keeps a double click from being two drops.
   await Promise.all([scene.drop(drop, close), pause(300)]);
   const reached = round.multipliers[drop.step - 1]!;
   const boosted = round.boost > 1;
