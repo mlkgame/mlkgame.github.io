@@ -24,6 +24,8 @@ const HEADROOM = 95;
 const ABOVE = HANG + HOUSE_HEIGHT + HEADROOM;
 /** What stands right above the controls before the first drop: the whole podium with some of the yard, or on phones just its edge. */
 const GROUND = { wide: SCENE.podiumY + 27, phone: SCENE.feetY + 40 };
+/** After the first landing the camera stays this long with the wrestler, to see how he takes the weight. */
+const FACE = 0.85;
 /** Announcements stand this far below the landing spot. */
 const SIGN = 60;
 /** Colours of the sparks. */
@@ -178,6 +180,11 @@ export class SumoScene {
     this.build();
     this.app.renderer.on('resize', () => this.layout());
     this.layout();
+    // The frame can change its height while the window stays the same, and Pixi watches only the window.
+    new ResizeObserver(() => {
+      const { width, height } = this.app.screen;
+      if (host.clientWidth !== Math.round(width) || host.clientHeight !== Math.round(height)) this.app.resize();
+    }).observe(host);
     this.app.ticker.add(({ deltaMS }) => this.update(Math.min(deltaMS, 50) / 1000));
   }
 
@@ -239,12 +246,12 @@ export class SumoScene {
     this.tower.position.set(centerX, towerY);
     // The house in the wrestler's hands covers the bottom edge of the first dropped one.
     this.tower.addChild(this.makeHouse(HOUSES.find((h) => h.name === OWN_HOUSE)!).house).y = SCENE.handsY - towerY;
-    this.wrestler = new Wrestler(this.art('sumo')!, SCENE.sumo.width);
+    this.wrestler = new Wrestler(this.art('sumo')!, SCENE.sumo.width, this.spot);
     this.wrestler.view.x = SCENE.sumo.x - centerX;
     this.wrestler.onStomp = (side) => {
       this.dust(centerX + side * 165, SCENE.feetY, 0.5);
       this.onSound?.('stomp', 0);
-      this.panda.jolt();
+      if (this.panda.jolt()) this.wrestler.laugh();
     };
     this.tower.addChild(this.wrestler.view);
     this.standWrestler();
@@ -642,7 +649,7 @@ export class SumoScene {
       .to(house.scale, { x: 1, y: 1, duration: 0.45, ease: 'elastic.out(1, 0.4)' });
     gsap.fromTo(this.sway, { impulse: 1 }, { impulse: 0, duration: 1.1, ease: 'power2.out', overwrite: 'auto' });
     this.reload(step + 1, 0.12, goldenNext);
-    gsap.to(this.camera, { y: this.cameraFor(step + 1), duration: 0.7, delay: 0.08, ease: 'power2.inOut' });
+    gsap.to(this.camera, { y: this.cameraFor(step + 1), duration: 0.7, delay: step === 1 ? FACE : 0.08, ease: 'power2.inOut' });
   }
 
   /** The house comes down on the edge, tips over it, hangs there, and drops back at the last moment. */

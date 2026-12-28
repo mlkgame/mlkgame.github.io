@@ -5,10 +5,10 @@ import { ramp } from './ramp';
 export const blob = (x: number, y: number, cx: number, cy: number, rx: number, ry: number, solid: number, end: number) =>
   1 - ramp(solid, end, Math.hypot((x - cx) / rx, (y - cy) / ry));
 
-/** Grid lines `wide` apart, and `fine` apart where the face is. */
-export function lines(size: number, wide: number, from: number, to: number, fine: number) {
+/** Grid lines `wide` apart, and closer inside the zones; where zones overlap, the last one counts. */
+export function lines(size: number, wide: number, ...zones: [from: number, to: number, fine: number][]) {
   const at: number[] = [];
-  for (let v = 0; v < size; v += v >= from && v < to ? fine : wide) at.push(v);
+  for (let v = 0; v < size; v += zones.findLast(([from, to]) => v >= from && v < to)?.[2] ?? wide) at.push(v);
   return [...at, size];
 }
 

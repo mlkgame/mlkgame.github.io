@@ -1,5 +1,5 @@
 import gsap from 'gsap';
-import type { Texture } from 'pixi.js';
+import { Graphics, Sprite, type Texture } from 'pixi.js';
 import { blob, lines, Puppet, Spring } from '../../engine/puppet';
 import { ramp } from '../../engine/ramp';
 
@@ -29,11 +29,68 @@ interface Point {
   /** Under the brow: the cheek rises to this height to shut the eye. */
   eyeLine: number;
   mouth: number;
+  /** How far down the point goes when the mouth opens, shuts or turns down, and when the brows rise or grieve. */
+  open: number;
+  shut: number;
+  frown: number;
+  brow: number;
+  worry: number;
   cloth: number;
   knee: number;
   leg: number;
   shin: number;
   foot: number;
+}
+
+/** The painted mouth: a grin from corner to corner, with a dark line between the teeth. */
+const MOUTH = { left: 694, right: 778, middle: 736 };
+const upperLip = (x: number) => 300 - (x - 695) * 0.115;
+const LOWER_LIP: [x: number, y: number][] = [[694, 302], [700, 310], [710, 318], [720, 324], [735, 327], [750, 326], [765, 322], [778, 317]];
+const teeth = (x: number) => 313 - (x - 710) * 0.125;
+/** Half the thickness of the line between the teeth. */
+const GAP = 2;
+/** How far the jaw drops. */
+const JAW = 34;
+
+function lowerLip(x: number) {
+  const i = LOWER_LIP.findIndex(([at]) => at >= x);
+  if (i <= 0) return i ? LOWER_LIP.at(-1)![1] : LOWER_LIP[0]![1];
+  const [ax, ay] = LOWER_LIP[i - 1]!;
+  const [bx, by] = LOWER_LIP[i]!;
+  return ay + ((by - ay) * (x - ax)) / (bx - ax);
+}
+
+/** The line the lips meet on: a smile. */
+const lips = (x: number) => upperLip(x) + 9 * Math.max(0, 1 - ((x - MOUTH.middle) / 42) ** 2);
+
+/** What the expressions do to one point of the face. */
+function mimic(x: number, y: number) {
+  const top = upperLip(x);
+  const bottom = lowerLip(x);
+  const inMouth = Math.max(0, 1 - ((x - MOUTH.middle) / 43) ** 2) ** 0.6;
+  // The lower teeth and the lip drop, the corners stay, and the chin follows half the way.
+  const below = ramp(0, 30, y - bottom);
+  const chin = 0.55 * (1 - ramp(15, 88, Math.abs(x - 732))) * (1 - ramp(358, 398, y));
+  const open = JAW * ramp(-GAP, GAP, y - teeth(x)) * (inMouth * (1 - below) + chin * below);
+  // Everything between the lips is squeezed into one line, and the skin around stretches after it.
+  const beside = ramp(MOUTH.left - 16, MOUTH.left, x) * (1 - ramp(MOUTH.right, MOUTH.right + 20, x));
+  const line = lips(x);
+  const squeezed = y < top
+    ? (line - top) * ramp(top - 13, top, y)
+    : y < bottom
+      ? line + (y - top) * 0.06 - y
+      : (line + (bottom - top) * 0.06 - bottom) * (1 - ramp(0, 48, y - bottom));
+  const u = Math.max(-1.2, Math.min(1.2, (x - MOUTH.middle) / 42));
+  const left = blob(x, y, 688, 252, 46, 18, 0.6, 1.25);
+  const right = blob(x, y, 746, 247, 20, 19, 0.6, 1.25);
+  return {
+    open,
+    shut: squeezed * beside,
+    frown: (22 * u * u - 7) * blob(x, y, MOUTH.middle, 310, 74, 46, 0.6, 1.1),
+    brow: -9 * Math.max(left, right),
+    // The inner ends go up, the outer ones down.
+    worry: left > right ? -left * (x - 686) * 0.36 : right * (x - 750) * 0.5,
+  };
 }
 
 const NECK = { x: 690, y: 385 };
@@ -51,7 +108,8 @@ function point(x: number, y: number): Point {
   const along = Math.max(0, Math.min(1, ((x - from.x) * ax + (y - from.y) * ay) / (ax * ax + ay * ay)));
   const reach = side < 0 ? 1 - ramp(400, 500, x) : ramp(850, 940, x);
   const arm = ramp(0, 1, along) * reach;
-  const right = lid(x, y, 757, 22, 256);
+  // The nose is right below this eye and must not go up with the cheek.
+  const right = lid(x, y, 757, 22, 256) * (1 - ramp(268, 273, y) * (1 - ramp(758, 767, x)));
   const left = lid(x, y, 700, 31, 263);
   const out = side * (x - 690);
   // The thigh is behind the apron, the foot is clear of it.
@@ -72,6 +130,7 @@ function point(x: number, y: number): Point {
     eye: Math.max(left, right),
     eyeLine: right > left ? 256 : 263,
     mouth: blob(x, y, 737, 306, 80, 44, 0.3, 1),
+    ...mimic(x, y),
     cloth: ramp(690, 940, y) * ramp(450, 520, x) * (1 - ramp(945, 1010, x)) * (1 - ramp(945, 1000, y)),
     knee: Math.exp(-(((y - 760) / 95) ** 2)) * ramp(200, 420, out),
     leg: beside * ramp(600, 730, y),
@@ -80,9 +139,32 @@ function point(x: number, y: number): Point {
   };
 }
 
+/** `mouth` is -1 shut, 0 as painted, 1 wide open. It counts as far as `act` goes; the rest is up to his mood. */
+const CALM = {
+  squat: 0, lean: 0, tilt: 0, look: 0, nod: 0, eyes: 0, grin: 0, stepL: 0, stepR: 0, strain: 0,
+  act: 0, mouth: 0, frown: 0, brow: 0, worry: 0, flush: 0,
+};
+
+/** Across the mouth, along the edges of the upper and the lower teeth. */
+const INSIDE = Array.from({ length: 12 }, (_, i) => 709 + i * 6).map((x) => ({ x, top: point(x, teeth(x) - GAP), bottom: point(x, teeth(x) + GAP) }));
+const CORNER = point(699, 305);
+const LIPS = Array.from({ length: 12 }, (_, i) => MOUTH.left + (i * (MOUTH.right - MOUTH.left)) / 11).map((x) => point(x, (upperLip(x) + lowerLip(x)) / 2));
+const CHEEKS = [
+  { at: point(676, 298), size: 88 },
+  { at: point(770, 288), size: 58 },
+];
+
+interface Drop {
+  view: Graphics;
+  vx: number;
+  vy: number;
+  life: number;
+}
+
 /**
  * The sumo wrestler: one flat painting bent like a puppet. The soles stay on the podium and the palms
  * under the tower; between them the body breathes, squats under a landing, shifts its weight and stomps.
+ * The face lives too: he shuts and opens his mouth, groans under a house, pants under a tall tower and laughs.
  */
 export class Wrestler {
   /** A foot has hit the podium; -1 for the left of the picture, 1 for the right. */
@@ -95,7 +177,7 @@ export class Wrestler {
   private scale: number;
 
   /** What gestures aim at. The springs below give it weight. */
-  private pose = { squat: 0, lean: 0, tilt: 0, look: 0, nod: 0, eyes: 0, grin: 0, stepL: 0, stepR: 0, strain: 0 };
+  private pose = { ...CALM };
   private squat = new Spring(190, 13);
   private belly = new Spring(300, 6.5);
   private cloth = new Spring(46, 2.6);
@@ -107,12 +189,25 @@ export class Wrestler {
   private gesture: gsap.core.Timeline | null = null;
   /** Floors on the hands, eased. */
   private load = 0;
+  /** What the mouth does by itself between the gestures. */
+  private mood = { mouth: 0, target: 0, next: 1.5 };
+  private inside = new Graphics();
+  private cheeks: Sprite[];
+  private sweat: Drop[] = [];
+  private dripIn = 1;
 
-  constructor(texture: Texture, width: number) {
+  constructor(texture: Texture, width: number, spot: Texture) {
     this.scale = width / ART.width;
     this.puppet = new Puppet(
-      texture, ART, this.scale, lines(ART.width, 24, 640, 806, 5), lines(ART.height, 24, 230, 350, 5), point,
+      texture, ART, this.scale, lines(ART.width, 24, [640, 830, 5], [688, 784, 3]), lines(ART.height, 24, [230, 400, 5], [286, 332, 2]), point,
     );
+    this.cheeks = CHEEKS.map(({ size }) => {
+      const cheek = new Sprite({ texture: spot, anchor: 0.5, tint: 0xf01c08, alpha: 0 });
+      cheek.setSize(size * this.scale);
+      return cheek;
+    });
+    this.inside.scale.set(this.scale);
+    this.view.addChild(...this.cheeks, this.inside);
   }
 
   get view() {
@@ -130,8 +225,7 @@ export class Wrestler {
 
   /** The house has left the crane: he looks up and gets ready. */
   brace() {
-    this.stopGesture();
-    this.gesture = gsap.timeline()
+    this.begin()
       .to(this.pose, { tilt: -1, nod: -1, look: 0.2, squat: -12, duration: 0.2, ease: 'power2.out' })
       .to(this.pose, { tilt: 0, nod: 0, look: 0, squat: 0, duration: 0.5, ease: 'sine.inOut' }, 0.42);
   }
@@ -140,46 +234,67 @@ export class Wrestler {
   hit(floors: number) {
     const power = Math.max(0.55, 1 - floors * 0.05);
     this.squat.speed += 1500 * power;
-    this.wince(0.2, 0.9);
+    this.splash(7);
+    // The blow knocks a groan out of him, then he clenches his teeth, goes red and pushes back up.
+    this.begin()
+      .to(this.pose, { act: 1, mouth: 1, worry: 1, brow: 0.8, eyes: 0, nod: 0.9, flush: 0.5, duration: 0.07 }, 0)
+      .to(this.pose, { mouth: 0, frown: 1, brow: -0.3, eyes: 1, grin: 0.5, flush: 1, strain: 0.7, squat: 30, duration: 0.14 }, 0.26)
+      .to(this.pose, { nod: -0.6, squat: -8, duration: 0.6, ease: 'sine.inOut' }, 0.5)
+      .to(this.pose, { eyes: 0, strain: 0, grin: 0, duration: 0.2 }, 1.15)
+      // Phew.
+      .to(this.pose, { mouth: 0.6, frown: 0, brow: 0.4, duration: 0.2 }, 1.2)
+      .to(this.pose, { act: 0, worry: 0, brow: 0, nod: 0, squat: 0, flush: 0, duration: 0.7, ease: 'sine.inOut' }, 1.6);
+  }
+
+  /** The guard has jumped out of his sleep: he chuckles, his belly shaking. */
+  laugh() {
+    const line = this.begin()
+      .to(this.pose, { look: 0.8, act: 1, mouth: -0.9, brow: 0.9, duration: 0.18, ease: 'sine.out' }, 0.3)
+      .to(this.pose, { eyes: 1, nod: -1, tilt: -0.7, grin: 0.7, flush: 0.35, duration: 0.16, ease: 'power2.out' }, 0.62);
+    for (let i = 0; i < 5; i++) {
+      const at = 0.62 + i * 0.24;
+      line
+        .to(this.pose, { mouth: 1 - i * 0.08, squat: -9, duration: 0.1, ease: 'sine.out' }, at)
+        .call(() => void (this.belly.speed += 190), undefined, at)
+        .to(this.pose, { mouth: 0.25, squat: 5, duration: 0.13, ease: 'sine.in' }, at + 0.11);
+    }
+    line.to(this.pose, { act: 0, mouth: 0, brow: 0, eyes: 0, nod: 0, tilt: 0, look: 0, grin: 0, flush: 0, squat: 0, duration: 0.45, ease: 'sine.inOut' }, 1.9);
   }
 
   /** The tower falls: he ducks with his eyes shut, then peeks out. */
   duck() {
-    this.stopGesture();
     this.squat.speed += 900;
-    this.gesture = gsap.timeline()
+    this.begin()
       .to(this.pose, { squat: 60, tilt: 0.8, nod: 1, look: -1, duration: 0.16, ease: 'power2.out' }, 0)
-      .to(this.pose, { eyes: 1, duration: 0.08 }, 0)
-      .to(this.pose, { eyes: 0, duration: 0.12 }, 0.95)
+      .to(this.pose, { eyes: 1, act: 1, mouth: 1, worry: 1, duration: 0.08 }, 0)
+      .to(this.pose, { eyes: 0, mouth: 0, frown: 0.9, duration: 0.12 }, 0.95)
       .to(this.pose, { look: 1, tilt: -0.5, duration: 0.3, ease: 'sine.inOut' }, 1.05)
-      .to(this.pose, { squat: 0, tilt: 0, nod: 0, look: 0, duration: 0.6, ease: 'sine.inOut' }, 1.6);
+      .to(this.pose, { squat: 0, tilt: 0, nod: 0, look: 0, act: 0, frown: 0, worry: 0, duration: 0.6, ease: 'sine.inOut' }, 1.6);
   }
 
   /** The house above is about to slip off on this side: he leans against it with all his might. */
   strain(side: number) {
-    this.stopGesture();
     this.squat.speed += 700;
-    this.gesture = gsap.timeline()
-      .to(this.pose, { lean: -side * 44, tilt: side * 0.6, look: side, nod: -1, squat: 34, grin: 1, strain: 1, duration: 0.3, ease: 'power2.out' })
+    this.begin()
+      .to(this.pose, { lean: -side * 44, tilt: side * 0.6, look: side, nod: -1, squat: 34, grin: 0.6, strain: 1, act: 1, mouth: 0, frown: 1, worry: 1, flush: 1, duration: 0.3, ease: 'power2.out' })
       .to(this.pose, { lean: -side * 58, squat: 48, duration: 1.6, ease: 'sine.inOut' });
   }
 
   /** It holds after all: a deep breath out. */
   relief() {
-    this.stopGesture();
-    this.gesture = gsap.timeline()
-      .to(this.pose, { squat: -22, nod: -0.8, duration: 0.3, ease: 'sine.out' })
+    this.begin()
+      .to(this.pose, { squat: -22, nod: -0.8, act: 1, mouth: -0.8, brow: 1, duration: 0.3, ease: 'sine.out' })
+      .to(this.pose, { mouth: 0.75, duration: 0.25, ease: 'sine.out' }, 0.35)
       .to(this.pose, { squat: 40, nod: 1.1, eyes: 1, grin: 0.7, duration: 0.55, ease: 'sine.inOut' }, 0.35)
-      .to(this.pose, { squat: 0, nod: 0, eyes: 0, grin: 0, duration: 0.5, ease: 'sine.inOut' }, 1.25);
+      .to(this.pose, { squat: 0, nod: 0, eyes: 0, grin: 0, act: 0, brow: 0, duration: 0.5, ease: 'sine.inOut' }, 1.25);
   }
 
   /** The prize: he pumps the house up twice. */
   cheer() {
-    this.stopGesture();
-    this.gesture = gsap.timeline().to(this.pose, { grin: 1, duration: 0.2 }, 0);
-    this.pump(this.gesture, 0, 62);
-    this.pump(this.gesture, 0.62, 62);
-    this.gesture.to(this.pose, { grin: 0, duration: 0.4 }, 1.6);
+    const line = this.begin().to(this.pose, { grin: 1, act: 1, mouth: 0.9, brow: 1, duration: 0.2 }, 0);
+    this.pump(line, 0, 62);
+    this.pump(line, 0.62, 62);
+    line.to(this.pose, { grin: 0, act: 0, brow: 0, duration: 0.4 }, 1.6);
   }
 
   private pump(line: gsap.core.Timeline, at: number, depth: number) {
@@ -216,11 +331,18 @@ export class Wrestler {
       .to(this.pose, { eyes: 0, grin: 0, duration: 0.14 }, 0.05 + seconds);
   }
 
+  /** Drops what he was doing and starts something new from the pose he is in. */
+  private begin() {
+    this.stopGesture();
+    return (this.gesture = gsap.timeline({ defaults: { overwrite: 'auto' } }));
+  }
+
   private stopGesture() {
     this.gesture?.kill();
     this.gesture = null;
     gsap.killTweensOf(this.pose);
-    gsap.to(this.pose, { lean: 0, tilt: 0, look: 0, nod: 0, eyes: 0, grin: 0, stepL: 0, stepR: 0, strain: 0, duration: 0.18 });
+    const { squat: _, ...calm } = CALM;
+    gsap.to(this.pose, { ...calm, duration: 0.18 });
     this.gestureIn = rand(3, 6);
   }
 
@@ -228,6 +350,7 @@ export class Wrestler {
   rest() {
     if (this.gesture) this.stopGesture();
     for (const s of [this.squat, this.belly, this.cloth, this.headLag]) s.rest();
+    for (const { view } of this.sweat.splice(0)) view.destroy();
     this.bend(false);
   }
 
@@ -251,6 +374,8 @@ export class Wrestler {
       this.blinkIn = Math.random() < 0.2 ? 0.28 : rand(1.8, 4.6);
       if (!pose.eyes) gsap.timeline().to(pose, { eyes: 1, duration: 0.07 }).to(pose, { eyes: 0, duration: 0.11 }, 0.1);
     }
+    this.breathe(dt);
+    this.drip(dt);
     if (this.gesture && !this.gesture.isActive()) this.gesture = null;
     if (!this.gesture) this.gestureIn -= dt;
     if (this.gestureIn <= 0) {
@@ -265,11 +390,65 @@ export class Wrestler {
     this.bend();
   }
 
+  /** Now he shuts his mouth, now he smiles, now he puffs; under a tall tower he pants all the time. */
+  private breathe(dt: number) {
+    const { mood, load } = this;
+    mood.next -= dt;
+    if (mood.next <= 0) {
+      const puff = mood.target < 0 && Math.random() < 0.55;
+      mood.target = puff ? 0.7 : mood.target < 0 ? 0 : -1;
+      mood.next = puff ? 0.45 : rand(1.1, 2.4);
+    }
+    const target = load > 0.3 ? 0.4 - 0.5 * this.breath : mood.target;
+    mood.mouth += (target - mood.mouth) * Math.min(1, dt * 11);
+  }
+
+  /** Sweat flies off his head. */
+  private splash(count: number) {
+    for (let i = 0; i < count; i++) {
+      const way = rand(-1, 1);
+      const view = new Graphics().moveTo(0, -8).quadraticCurveTo(5, 0, 4, 3).arc(0, 3, 4, 0, Math.PI).quadraticCurveTo(-5, 0, 0, -8)
+        .fill(0xc9ecff).circle(-1.3, 3, 1.3).fill(0xffffff);
+      view.position.set((700 + way * 95) * this.scale, (250 - (1 - Math.abs(way)) * 40) * this.scale + this.squat.value * this.scale);
+      this.view.addChild(view);
+      this.sweat.push({ view, vx: way * 190, vy: rand(-210, -80), life: rand(0.55, 0.85) });
+    }
+  }
+
+  private drip(dt: number) {
+    this.dripIn -= dt * this.load;
+    if (this.dripIn <= 0) {
+      this.dripIn = rand(0.4, 0.9);
+      this.splash(1);
+    }
+    for (const drop of this.sweat) {
+      drop.life -= dt;
+      drop.vy += 620 * dt;
+      drop.view.x += drop.vx * dt;
+      drop.view.y += drop.vy * dt;
+      drop.view.rotation = Math.atan2(-drop.vx, drop.vy);
+      drop.view.alpha = Math.min(1, drop.life * 6);
+      if (drop.life <= 0) drop.view.destroy();
+    }
+    this.sweat = this.sweat.filter((drop) => drop.life > 0);
+  }
+
+  /** In quickly, out slowly; heavier with every floor. */
+  private get breath() {
+    const t = this.time * (1.9 + this.load);
+    return Math.sin(t + 0.45 * Math.sin(t));
+  }
+
   private bend(alive = true) {
     const { pose, time, load } = this;
     const on = alive ? 1 : 0;
-    // In quickly, out slowly; heavier with every floor.
-    const breath = on * Math.sin(time * (1.9 + load) + 0.45 * Math.sin(time * (1.9 + load)));
+    const breath = on * this.breath;
+    const mouth = on * (this.mood.mouth * (1 - pose.act) + pose.mouth * pose.act);
+    const open = Math.max(0, mouth);
+    const shut = Math.max(0, -mouth);
+    // The weight of the tower stays on his face.
+    const frown = on * Math.max(pose.frown, 0.6 * load * (1 - pose.act));
+    const worry = on * Math.max(pose.worry, load * (1 - pose.act));
     const tremble = on * (1.4 * load + 3 * pose.strain) * (Math.sin(time * 41) + Math.sin(time * 57));
     const squat = this.squat.value;
     const palms = this.palms;
@@ -283,9 +462,10 @@ export class Wrestler {
     // Shorter arms push the elbows out.
     const flex = palms - squat + rise;
 
-    this.puppet.bend((p, to) => {
+    const move = (p: Point, to: { x: number; y: number }) => {
       let { x, y } = p;
       if (p.face) {
+        y += p.open * open + p.shut * shut + p.frown * frown + p.brow * on * pose.brow + p.worry * worry;
         y += (p.eyeLine - p.y) * p.eye * pose.eyes * 0.84;
         x += (p.x - 737) * p.mouth * pose.grin * 0.12;
         y += (p.y - 306) * p.mouth * pose.grin * 0.16;
@@ -327,6 +507,39 @@ export class Wrestler {
       }
       to.x = x;
       to.y = y;
+    };
+    this.puppet.bend(move);
+    this.paintMouth(move, open, shut);
+    CHEEKS.forEach(({ at }, i) => {
+      const cheek = this.cheeks[i]!;
+      move(at, cheek.position);
+      cheek.position.set(cheek.x * this.scale, cheek.y * this.scale);
+      cheek.alpha = on * 0.6 * Math.max(pose.flush, load * 0.6);
     });
+  }
+
+  /** The painting has only a grin: the inside of an open mouth and the line of shut lips are drawn over it. */
+  private paintMouth(move: (p: Point, to: { x: number; y: number }) => void, open: number, shut: number) {
+    const at = (p: Point) => {
+      const to = { x: 0, y: 0 };
+      move(p, to);
+      return to;
+    };
+    this.inside.clear();
+    if (open > 0.04) {
+      const top = INSIDE.map((p) => at(p.top));
+      const bottom = INSIDE.map((p) => at(p.bottom));
+      this.inside.poly([at(CORNER), ...top, ...bottom.toReversed()]).fill(0x4a0c10);
+      const tongue = bottom.slice(2, -2).map(({ x, y }, i, all) => {
+        const bump = Math.sin((Math.PI * i) / (all.length - 1));
+        return { x, y: y + (top[i + 2]!.y - y) * 0.5 * bump };
+      });
+      this.inside.poly([...tongue, ...bottom.slice(2, -2).toReversed()]).fill(0xd9505a);
+    }
+    if (shut > 0.5) {
+      const line = LIPS.map(at);
+      line.forEach(({ x, y }, i) => (i ? this.inside.lineTo(x, y) : this.inside.moveTo(x, y)));
+      this.inside.stroke({ width: 4, color: 0x5e1a10, alpha: Math.min(1, (shut - 0.5) * 3), cap: 'round', join: 'round' });
+    }
   }
 }

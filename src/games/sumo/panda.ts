@@ -73,7 +73,7 @@ export class Panda {
 
   constructor(texture: Texture, width: number) {
     this.puppet = new Puppet(
-      texture, ART, width / ART.width, lines(ART.width, 6, 54, 156, 1.5), lines(ART.height, 6, 60, 90, 1.5), point,
+      texture, ART, width / ART.width, lines(ART.width, 6, [54, 156, 1.5]), lines(ART.height, 6, [60, 90, 1.5]), point,
     );
   }
 
@@ -147,9 +147,9 @@ export class Panda {
     return this.sleeping && this.pose.eyes > 0.95;
   }
 
-  /** The wrestler has stamped: if he was asleep, he jumps up and looks around for the enemy. */
+  /** The wrestler has stamped: if he was asleep, he jumps up and looks around for the enemy. Tells whether he was. */
   jolt() {
-    if (!this.asleep) return;
+    if (!this.asleep) return false;
     this.begin()
       .to(this.pose, { eyes: 0, wide: 1, nod: -0.8, tilt: 0, squat: 0, duration: 0.06, ease: 'power2.out' }, 0)
       .to(this.pose, { hop: 15, duration: 0.15, ease: 'power2.out' }, 0)
@@ -159,6 +159,7 @@ export class Panda {
       .to(this.pose, { look: 1, duration: 0.2 }, 0.85)
       .to(this.pose, { look: -0.6, duration: 0.2 }, 1.3)
       .to(this.pose, { look: 0, nod: 0, wide: 0, duration: 0.4, ease: 'sine.inOut' }, 1.75);
+    return true;
   }
 
   /** Drops what he was doing and starts something new from the pose he is in. */
