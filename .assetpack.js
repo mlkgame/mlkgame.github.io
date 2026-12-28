@@ -4,7 +4,7 @@ import { pixiPipes } from '@assetpack/core/pixi';
 export default {
   entry: './art',
   output: './public/assets',
-  ignore: ['**/*.psd', '**/*.kra', '**/*.md', '**/.DS_Store', '**/.gitkeep'],
+  ignore: ['**/*.psd', '**/*.kra', '**/*.md', '**/.DS_Store', '**/.gitkeep', '**/blocks*/house*.png'],
   pipes: pixiPipes({
     cacheBust: true,
     // Art arrives at 2x; phones get the half-size copy.

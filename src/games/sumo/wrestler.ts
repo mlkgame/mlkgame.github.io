@@ -1,6 +1,7 @@
 import gsap from 'gsap';
 import type { Texture } from 'pixi.js';
-import { blob, lines, Puppet, ramp, Spring } from '../../engine/puppet';
+import { blob, lines, Puppet, Spring } from '../../engine/puppet';
+import { ramp } from '../../engine/ramp';
 
 /** The painting the numbers below are measured on. sumo.png is the same picture at another size. */
 const ART = { width: 1344, height: 1085 };
@@ -81,7 +82,7 @@ function point(x: number, y: number): Point {
 
 /**
  * The sumo wrestler: one flat painting bent like a puppet. The soles stay on the podium and the palms
- * under the house; between them the body breathes, squats under a landing, shifts its weight and stomps.
+ * under the tower; between them the body breathes, squats under a landing, shifts its weight and stomps.
  */
 export class Wrestler {
   /** A foot has hit the podium; -1 for the left of the picture, 1 for the right. */
@@ -118,7 +119,7 @@ export class Wrestler {
     return this.puppet.view;
   }
 
-  /** How far the palms, and the house on them, are below their usual height. In scene units. */
+  /** How far the palms, and the tower on them, are below their usual height. In scene units. */
   get dip() {
     return this.palms * this.scale;
   }
@@ -172,7 +173,7 @@ export class Wrestler {
       .to(this.pose, { squat: 0, nod: 0, eyes: 0, grin: 0, duration: 0.5, ease: 'sine.inOut' }, 1.25);
   }
 
-  /** The prize: he pumps the house up twice. */
+  /** The prize: he pumps his hands up twice. */
   cheer() {
     this.stopGesture();
     this.gesture = gsap.timeline().to(this.pose, { grin: 1, duration: 0.2 }, 0);

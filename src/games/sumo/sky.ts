@@ -1,6 +1,6 @@
 import { Container, Graphics, Sprite, type Texture } from 'pixi.js';
 import type { Particles } from '../../engine/particles';
-import { ramp } from '../../engine/puppet';
+import { ramp } from '../../engine/ramp';
 import { gradient, streak } from '../../engine/textures';
 import { SCENE, SKY, TIERS } from './config';
 

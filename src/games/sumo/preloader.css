@@ -1,0 +1,115 @@
+#preloader {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #15172f;
+  transition: opacity 0.5s;
+}
+
+#preloader.done {
+  opacity: 0;
+}
+
+/* One unit inside is one pixel of the painting; the script scales it to cover the frame. */
+#preloader .picture {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1672px;
+  height: 941px;
+  transform-origin: 0 0;
+  opacity: 0;
+  transition: opacity 0.35s;
+}
+
+#preloader .picture.ready {
+  opacity: 1;
+}
+
+#preloader .picture > * {
+  position: absolute;
+  max-width: none;
+}
+
+#preloader .light {
+  translate: -50% -50%;
+  border-radius: 50%;
+  mix-blend-mode: screen;
+  pointer-events: none;
+}
+
+#preloader .lantern,
+#preloader .leaf {
+  will-change: transform;
+}
+
+#preloader .lantern {
+  transform-origin: 50% 0;
+}
+
+#preloader .leaf {
+  left: 0;
+  top: 0;
+}
+
+#preloader::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 166px;
+  background: linear-gradient(#0000, #000c);
+}
+
+#preloader .loading {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  bottom: 24px;
+  width: 280px;
+  translate: -50%;
+  font-size: 14px;
+}
+
+#preloader .loading img {
+  display: block;
+  width: 231px;
+  height: auto;
+  margin: 0 auto 25px;
+}
+
+#preloader .meter {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: #fff3;
+  backdrop-filter: blur(2px);
+}
+
+#preloader .meter b {
+  display: block;
+  height: 100%;
+  background: #f6d159;
+  transform: scaleX(0);
+  transform-origin: 0 0;
+}
+
+#preloader .status {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+  line-height: 18px;
+}
+
+#preloader .status strong {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+#preloader.failed .status {
+  justify-content: center;
+  text-align: center;
+}
+
+#preloader.failed :is(.meter, strong) {
+  display: none;
+}

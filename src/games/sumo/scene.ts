@@ -1,10 +1,11 @@
 import gsap from 'gsap';
 import { Application, Assets, Container, Graphics, Sprite, Text, type Texture } from 'pixi.js';
 import { Particles } from '../../engine/particles';
+import { Pendulum } from '../../engine/pendulum';
 import type { Drop } from '../../engine/round';
 import { leaf, shard, softSpot, twinkle, verticalFade } from '../../engine/textures';
 import { Banner, BLUE, GOLD, GREEN, RED } from './banner';
-import { CROOKED, HOUSE, LAYERS, nextHouse, OVERLAP, restingPlace, SCENE } from './config';
+import { CROOKED, type HouseArt, LAYERS, nextHouse, OVERLAP, restingPlace, SCENE } from './config';
 import { GoldenLight } from './golden';
 import { type Hanging, PaintedHouse } from './house';
 import { Panda } from './panda';
@@ -19,6 +20,10 @@ const HOUSE_HEIGHT = 290;
 const HEADROOM = 95;
 /** From the landing spot to the top of the view. */
 const ABOVE = HANG + HOUSE_HEIGHT + HEADROOM;
+/** Lowest thing in view while the tower is short: the edge of the podium. */
+const GROUND = SCENE.feetY + 40;
+/** Height of the view above the controls: the wrestler, most of a house on his hands, and the next one on the crane. */
+const SPAN = GROUND - SCENE.towerY + 219 + ABOVE;
 /** Announcements stand this far below the landing spot. */
 const SIGN = 60;
 /** Colours of the sparks. */
@@ -40,39 +45,6 @@ const ROOF = 78;
 /** The crane swings this far to each side, in radians, once every PERIOD seconds. */
 const SWING = 0.0975;
 const PERIOD = 2.7;
-const GRAVITY = 4200;
-
-/** A damped pendulum driven by the way its pivot moves. The angle is measured from the vertical. */
-class Pendulum {
-  angle = 0;
-  speed = 0;
-  private last: { x: number; y: number; vx: number; vy: number } | null = null;
-
-  constructor(private length: number, private damping: number) {}
-
-  /** Hangs straight, as if nothing had ever moved. */
-  rest() {
-    this.angle = this.speed = 0;
-    this.last = null;
-    return 0;
-  }
-
-  step(x: number, y: number, wind: number, dt: number) {
-    const { last, length } = this;
-    const vx = last ? (x - last.x) / dt : 0;
-    const vy = last ? (y - last.y) / dt : 0;
-    const limit = (a: number) => Math.max(-9000, Math.min(9000, a));
-    const ax = last ? limit((vx - last.vx) / dt) : 0;
-    const ay = last ? limit((vy - last.vy) / dt) : 0;
-    this.last = { x, y, vx, vy };
-    // In free fall the weight is gone and the pendulum floats; a hard stop makes it heavier.
-    const weight = Math.max(0, Math.min(3 * GRAVITY, GRAVITY - ay));
-    const pull = (ax * Math.cos(this.angle) - weight * Math.sin(this.angle)) / length;
-    this.speed += (pull - this.damping * this.speed + wind) * dt;
-    this.angle = Math.max(-1.2, Math.min(1.2, this.angle + this.speed * dt));
-    return this.angle;
-  }
-}
 
 interface Lantern {
   hanging: Hanging;
@@ -106,6 +78,8 @@ export class SumoScene {
   onWeather?: (storm: number, space: number) => void;
   /** A big announcement appears or is gone. */
   onSign?: (shown: boolean) => void;
+  /** How much of the art has arrived, 0 to 1. */
+  onProgress?: (share: number) => void;
 
   /** Everything painted: moves with the camera. Units are scene.png pixels. */
   private world = new Container();
@@ -195,7 +169,7 @@ export class SumoScene {
     const assets = new URL('../../assets/', location.href).href;
     const large = devicePixelRatio > 1 && Math.min(screen.width, screen.height) > 600;
     await Assets.init({ basePath: assets, manifest: `${assets}manifest.json?v=${__ART_VERSION__}`, texturePreference: { resolution: large ? 2 : 1 } });
-    await Assets.loadBundle('sumo');
+    await Assets.loadBundle('sumo', (share) => this.onProgress?.(share));
     this.spot = softSpot();
     this.star = twinkle();
     this.leaves = this.variants('leaf', () => [leaf()]);
@@ -263,8 +237,6 @@ export class SumoScene {
     for (const l of SCENE.lanterns) this.addLight(l.x, l.y, 2.6 * l.size, 0.35, 0xffc266);
 
     this.tower.position.set(centerX, towerY);
-    // The house in the wrestler's hands covers the bottom edge of the first dropped one.
-    this.tower.addChild(this.makeOwnHouse()).y = SCENE.handsY - towerY;
     this.wrestler = new Wrestler(this.art('sumo')!, SCENE.sumo.width);
     this.wrestler.view.x = SCENE.sumo.x - centerX;
     this.wrestler.onStomp = (side) => {
@@ -348,7 +320,9 @@ export class SumoScene {
   }
 
   private hangHouse(golden = false) {
-    this.hanging = this.makeHouse(golden);
+    const art = nextHouse(golden, this.lastArt);
+    this.lastArt = art.name;
+    this.hanging = this.makeHouse(art);
     this.load.addChild(this.hanging.house).y = ROOF + this.hanging.house.art.height;
   }
 
@@ -365,9 +339,7 @@ export class SumoScene {
 
   private layout() {
     const { width, height } = this.app.screen;
-    // The crane at the top, the wrestler and the edge of his podium just above the controls.
-    const span = SCENE.feetY + 40 - this.floorY(1) + ABOVE;
-    this.viewScale = (height - this.controls()) / span;
+    this.viewScale = (height - this.controls()) / SPAN;
     this.world.scale.set(this.viewScale);
     this.flash.scale.set(width, height);
     for (const banner of [this.prize, this.fallen]) {
@@ -474,24 +446,25 @@ export class SumoScene {
     return SCENE.towerY - levels[Math.min(step, levels.length) - 1]!;
   }
 
-  /** Camera height that leaves room for the crane and the house hanging above floor `step`. */
+  /** Camera height that leaves room for the crane and the house hanging above floor `step`, but never goes below the ground. */
   private cameraFor(step: number) {
     const seen = this.app.screen.height / this.viewScale;
-    return ABOVE - this.floorY(step) + SCENE.height - seen;
+    const ground = SCENE.height - GROUND - (seen - SPAN);
+    return Math.max(ground, ABOVE - this.floorY(step) + SCENE.height - seen);
   }
 
   private craneFor(step: number) {
     return this.floorY(step) - HANG - CABLE;
   }
 
-  /** The tower bends like a reed: the top moves most, but never far enough to miss the next house. */
+  /** The tower bends like a reed: the first house stays on the palms, the top moves most, but never far enough to miss the next house. */
   private swayTower(dt: number) {
     const { houses, time } = this;
     this.tall += (houses.length - this.tall) * Math.min(1, dt * 5);
     const tall = Math.max(1, this.tall);
     const bend = (this.still ? 0 : 1) * (this.sway.lean + Math.min(20, 1.6 * tall) * (Math.sin(time * 1.3) + this.sway.impulse * 0.7 * Math.sin(time * 11)));
     houses.forEach(({ view, x, tilt }, i) => {
-      const part = Math.min(1.2, (i + 1) / tall);
+      const part = Math.min(1.2, i / Math.max(1, tall - 1));
       view.x = x + bend * part * part;
       view.rotation = tilt + (2 * bend * part) / (tall * SCENE.floor);
     });
@@ -548,40 +521,17 @@ export class SumoScene {
     }
   }
 
-  private makeHouse(golden: boolean): Floor {
-    const art = nextHouse(golden, this.lastArt);
-    this.lastArt = art.name;
-    const texture = this.art(`house_${art.name}`)!;
-    const house = new PaintedHouse(art, texture, this.spot);
+  private makeHouse(art: HouseArt): Floor {
+    const house = new PaintedHouse(art, (name) => this.art(name)!, this.spot);
     for (const hanging of house.hanging) this.lanterns.push({ hanging, house, pendulum: new Pendulum(hanging.length * rand(0.75, 0.95), rand(1.7, 2.3)) });
     const floor: Floor = { house };
-    if (golden) {
-      const light = (floor.light = new GoldenLight(texture, art.height, this.spot));
+    if (art.kind === 'golden') {
+      const light = (floor.light = new GoldenLight(this.art(`house_${art.name}`)!, art.height, this.spot));
       house.addChildAt(light.behind, 0);
       house.addChild(light.over);
     }
     this.painted.push(floor);
     return floor;
-  }
-
-  /** The house in the wrestler's hands, put together from its parts. */
-  private makeOwnHouse() {
-    const house = new Container();
-    house.addChild(new Sprite({ texture: this.art('house')!, anchor: { x: 0.4964, y: 1 } }));
-    const glow = new Sprite({ texture: this.spot, anchor: 0.5, y: -110, tint: 0xffb050, blendMode: 'add', alpha: 0.22 });
-    glow.scale.set(4.4, 1.7);
-    house.addChild(glow);
-    const hang = (name: string, { x, y }: { x: number; y: number }) => {
-      const texture = this.art(name);
-      return texture && house.addChild(new Sprite({ texture, anchor: { x: 0.5, y: 0 }, x, y }));
-    };
-    hang('house_cloth', HOUSE.cloth);
-    for (const spot of HOUSE.lanterns) {
-      const sprite = hang('house_lantern', spot);
-      const hanging = sprite && { ...spot, length: 60, turn: (angle: number) => (sprite.rotation = angle) };
-      if (hanging) this.lanterns.push({ hanging, house, pendulum: new Pendulum(rand(54, 66), rand(1.7, 2.3)) });
-    }
-    return house;
   }
 
   /** How far down the player can look: 0 while the whole tower is in view. */
@@ -651,7 +601,8 @@ export class SumoScene {
 
   private async land({ house, light }: Floor, step: number, x: number, goldenNext: boolean, close: boolean) {
     const y = -this.levels[step - 1]!;
-    const rest = restingPlace(x, this.houses.at(-1)?.x ?? 0);
+    // He catches the first one in the middle, and level.
+    const rest = step === 1 ? { x: 0, tilt: 0 } : restingPlace(x, this.houses.at(-1)?.x ?? 0);
     let touch = rest.tilt;
     if (close && !this.still) {
       const side = Math.sign(x) || 1;
@@ -660,7 +611,7 @@ export class SumoScene {
       await this.teeter(house, y, side, rest);
     } else {
       // One corner touches first.
-      touch += (Math.sign(rest.tilt) || 1) * 0.045;
+      touch += (Math.sign(rest.tilt || x) || 1) * 0.045;
       await gsap.timeline()
         .to(house, { y, duration: 0.34, ease: 'power2.in' }, 0)
         .to(house, { x: rest.x, rotation: touch, duration: 0.34, ease: 'sine.in' }, 0);
@@ -772,6 +723,7 @@ export class SumoScene {
     falling.forEach((h) => this.tower.addChild(h));
     this.reload(step, 0.5);
     this.debris(SCENE.centerX + side * 130, SCENE.towerY + top);
+    this.fallen.write('FELL', step > 1 ? 'THE TOWER' : 'THE HOUSE');
     this.verdict(this.fallen, 0xff2412, 0.72, REDS);
     this.impact(SCENE.centerX + side * 120, SCENE.towerY + top, 2.2);
 

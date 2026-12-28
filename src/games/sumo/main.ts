@@ -1,16 +1,12 @@
-import '../../site/style.css';
-import './game.css';
-import { mountHeader } from '../../site/header';
 import { secureRandom } from '../../engine/math';
 import { money } from '../../engine/money';
 import { CrashRound } from '../../engine/round';
 import { Sound } from '../../engine/sound';
 import { BET, BONUS, CLOSE_CALL, DIFFICULTIES, START_BALANCE } from './config';
 import { Hud } from './hud';
+import { preloader } from './preloader';
 import { SumoScene } from './scene';
 import { pitchOf, type SoundName } from './sounds';
-
-mountHeader('../../');
 
 const round = new CrashRound(START_BALANCE, BET.start, DIFFICULTIES[1]!, secureRandom, BONUS);
 const scene = new SumoScene();
@@ -95,7 +91,7 @@ async function cashOut() {
 async function end(step: number, payout: number) {
   hud.render();
   // The scene shows the outcome in big letters; this is for screen readers.
-  hud.tell(payout > 0 ? `You won $${money(payout)}` : 'The tower fell');
+  hud.tell(payout > 0 ? `You won $${money(payout)}` : step > 1 ? 'The tower fell' : 'The house fell');
   if (payout > 0) {
     sound.play('win', { echo: 0.3 });
     await Promise.all([scene.celebrate(step, `$${money(payout)}`), pause(1300)]);
@@ -135,10 +131,13 @@ frame.addEventListener('touchmove', (e) => dragY !== null && e.cancelable && e.p
 try {
   // The canvas draws text with Bungee, so the font has to be there first.
   await document.fonts.load('40px Bungee');
+  scene.onProgress = (share) => preloader.progress(share);
   scene.controls = () => hud.footprint();
   await scene.init(document.querySelector<HTMLElement>('#stage')!);
+  await preloader.finish();
+  document.querySelector<HTMLElement>('#hud')!.inert = false;
   hud.lock(false);
 } catch (error) {
   console.error(error);
-  hud.fail();
+  preloader.fail();
 }

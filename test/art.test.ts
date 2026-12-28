@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import { describe, expect, it } from 'vitest';
-import { CROOKED, HOUSES, LAYERS, nextHouse, restingPlace } from '../src/games/sumo/config';
+import { CROOKED, HOUSE_WIDTH, HOUSES, LAYERS, nextHouse, OVERLAP, restingPlace } from '../src/games/sumo/config';
 
 /** The game finds pictures by their file names alone, whatever folder they are in. */
 const files = Object.keys(import.meta.glob('../art/**/*.png'));
@@ -40,5 +40,18 @@ describe('art', () => {
     const houses = files.filter((f) => f.includes('/houses/')).map(nameOf);
     expect(houses.sort()).toEqual(HOUSES.map((h) => `house_${h.name}`).sort());
     expect(houses.filter((n) => LAYERS.some((l) => l.name === n))).toEqual([]);
+  });
+
+  it('has a picture for every lantern, and hangs them within the house', () => {
+    const lanterns = files.filter((f) => f.includes('/lanterns{tps}/')).map(nameOf);
+    const wanted = HOUSES.flatMap(({ name, lanterns = [], front }) => [...lanterns.map((_, i) => `lantern_${name}_${i + 1}`), ...(front ? [`front_${name}`] : [])]);
+    expect(lanterns.sort()).toEqual(wanted.sort());
+    for (const { height, lanterns = [] } of HOUSES) {
+      for (const [x, y, length] of lanterns) {
+        expect(x).toBeGreaterThan(0);
+        expect(x).toBeLessThan(HOUSE_WIDTH);
+        expect(y + length).toBeLessThan(height - OVERLAP);
+      }
+    }
   });
 });

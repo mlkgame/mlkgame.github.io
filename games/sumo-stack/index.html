@@ -18,9 +18,17 @@
       </div>
       <section class="frame" id="frame" aria-label="Sumo Stack">
         <div id="stage"></div>
-        <div id="hud"></div>
+        <div id="hud" inert></div>
+        <div id="preloader">
+          <div class="picture"><img src="/src/games/sumo/preloader/scene.webp" width="1672" height="941" alt="" fetchpriority="high" /></div>
+          <div class="loading">
+            <img src="/src/site/img/logo-sumo-stack.webp" width="231" height="116" alt="" />
+            <div class="meter" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><b></b></div>
+            <div class="status"><span>Loading…</span><strong>0%</strong></div>
+          </div>
+        </div>
       </section>
     </main>
-    <script type="module" src="/src/games/sumo/main.ts"></script>
+    <script type="module" src="/src/games/sumo/start.ts"></script>
   </body>
 </html>

@@ -1,6 +1,7 @@
 import gsap from 'gsap';
 import type { Texture } from 'pixi.js';
-import { blob, lines, Puppet, ramp, Spring } from '../../engine/puppet';
+import { blob, lines, Puppet, Spring } from '../../engine/puppet';
+import { ramp } from '../../engine/ramp';
 
 /** The painting the numbers below are measured on: scene units from the corner of panda.png. */
 const ART = { width: 220, height: 340 };

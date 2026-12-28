@@ -20,10 +20,8 @@ export const SCENE = {
   width: 2292,
   height: 1299,
   centerX: 1163,
-  /** Ridge of the house the wrestler holds: the first dropped house stands here. */
-  towerY: 443,
-  /** Floor of the house in the wrestler's hands. */
-  handsY: 662,
+  /** The wrestler's palms: the first house lands here. */
+  towerY: 662,
   /** The wrestler's soles. */
   feetY: 901,
   /** Top left corner and width of sumo.png. */
@@ -76,23 +74,20 @@ export const LAYERS: Layer[] = [
   { name: 'branch', swing: swing(150, 200, 0.012) },
 ];
 
-/** Where the loose parts hang on the wrestler's own house, measured from the middle of its floor. */
-export const HOUSE = {
-  lanterns: [
-    { x: -189, y: -156.5 },
-    { x: 192, y: -156.5 },
-  ],
-  cloth: { x: 3, y: -177 },
-};
-
 export interface HouseArt {
   /** The picture is art/sumo{m}/houses/house_<name>.png. */
   name: string;
   kind: 'common' | 'rare' | 'golden';
   /** Height of the picture; all of them are HOUSE_WIDTH wide. */
   height: number;
-  /** Painted parts that move, measured from the top left corner. Lanterns: middle, hook, bottom, half the width. */
-  lanterns?: [x: number, top: number, bottom: number, half: number][];
+  /**
+   * Where the lanterns hang, from the top left corner, and how long they are. They are pictures of their own, lantern_<name>_1 and so on,
+   * with the hook in the middle of the top edge; the house is painted without them.
+   */
+  lanterns?: [x: number, y: number, length: number][];
+  /** Top left corner of front_<name>.png, a part of the house that stands before its lanterns. */
+  front?: [x: number, y: number];
+  /** Painted parts that move, measured from the top left corner. */
   cloths?: [left: number, right: number, top: number, bottom: number][];
   /** Middle and bottom of the flames. */
   flames?: [x: number, bottom: number][];
@@ -105,19 +100,19 @@ export const OVERLAP = 71;
 export const RARE = 0.3;
 
 export const HOUSES: HouseArt[] = [
-  { name: 'ramen', kind: 'common', height: 328.5, lanterns: [[113, 100, 176, 22], [397, 100, 176, 22], [435, 105, 160, 14]], cloths: [[190, 352, 103, 155]] },
-  { name: 'teahouse', kind: 'common', height: 315, lanterns: [[93, 124, 193, 20], [426, 124, 193, 17]], cloths: [[124, 231, 122, 181]] },
-  { name: 'bamboo', kind: 'common', height: 328.5, lanterns: [[71, 117, 204, 25]], cloths: [[207, 315, 114, 203]] },
+  { name: 'ramen', kind: 'common', height: 328.5, lanterns: [[113.5, 94.5, 83.5], [396.5, 94.5, 83.5], [435, 103, 58.5]], cloths: [[190, 352, 103, 155]] },
+  { name: 'teahouse', kind: 'common', height: 315, lanterns: [[93, 117.5, 77], [427, 120.5, 67.5]], cloths: [[124, 231, 122, 181]] },
+  { name: 'bamboo', kind: 'common', height: 328.5, lanterns: [[71.5, 108.5, 95]], cloths: [[207, 315, 114, 203]] },
   { name: 'garden', kind: 'rare', height: 349, cloths: [[203, 312, 175, 256]] },
-  { name: 'inn', kind: 'rare', height: 369, lanterns: [[68, 170, 257, 23], [442, 170, 257, 23]], cloths: [[177, 334, 160, 234]] },
-  { name: 'gate', kind: 'rare', height: 327.5, lanterns: [[161, 142, 226, 19], [358, 142, 226, 19]] },
-  { name: 'tearoom', kind: 'rare', height: 327.5, lanterns: [[106, 142, 213, 17], [257, 142, 213, 17]], cloths: [[129, 231, 156, 209]] },
-  { name: 'castle', kind: 'rare', height: 358, lanterns: [[67, 170, 284, 33], [444, 170, 284, 33]], cloths: [[185, 323, 153, 229]] },
-  { name: 'sake', kind: 'rare', height: 369, lanterns: [[88, 167, 274, 34], [421, 167, 274, 34]], cloths: [[202, 310, 175, 255]] },
+  { name: 'inn', kind: 'rare', height: 369, front: [404, 232], lanterns: [[69, 170, 87], [441.5, 170, 87]], cloths: [[177, 334, 160, 234]] },
+  { name: 'gate', kind: 'rare', height: 327.5, lanterns: [[161.5, 148.5, 80.5], [358, 148.5, 80.5]] },
+  { name: 'tearoom', kind: 'rare', height: 327.5, lanterns: [[106.5, 140.5, 74], [256.5, 140.5, 74]], cloths: [[129, 231, 156, 209]] },
+  { name: 'castle', kind: 'rare', height: 358, lanterns: [[66.5, 166.5, 117], [444, 166.5, 117]], cloths: [[185, 323, 153, 229]] },
+  { name: 'sake', kind: 'rare', height: 369, lanterns: [[89, 166, 109], [421, 166, 109]], cloths: [[202, 310, 175, 255]] },
   { name: 'oni', kind: 'rare', height: 302, cloths: [[101, 168, 130, 224], [345, 412, 130, 224]], flames: [[39, 199], [472, 199]] },
-  { name: 'dojo', kind: 'rare', height: 341.5, lanterns: [[122, 148, 212, 20], [407, 148, 212, 20]], cloths: [[203, 327, 163, 223]] },
+  { name: 'dojo', kind: 'rare', height: 341.5, lanterns: [[122.5, 142, 70], [408, 142, 70]], cloths: [[203, 327, 163, 223]] },
   { name: 'fort', kind: 'rare', height: 313, cloths: [[104, 167, 127, 225], [343, 414, 127, 225]], flames: [[45, 199], [465, 199]] },
-  { name: 'golden', kind: 'golden', height: 343.5, lanterns: [[81, 150, 219, 22], [436, 150, 219, 22]], cloths: [[122, 155, 154, 230], [363, 397, 154, 230]] },
+  { name: 'golden', kind: 'golden', height: 343.5, lanterns: [[82.5, 141.5, 78], [435.5, 141.5, 78]], cloths: [[122, 155, 154, 230], [363, 397, 154, 230]] },
 ];
 
 /** The house to hang on the crane: never the same twice in a row, except for the golden one, which has no other. */

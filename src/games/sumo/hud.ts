@@ -68,7 +68,7 @@ export class Hud {
         <h2>How to play</h2>
         <ol>
           <li>Choose your bet and difficulty.</li>
-          <li>Press GO. The crane drops a house on the tower.</li>
+          <li>Press GO. The crane drops a house: the first into the wrestler's hands, the rest on top.</li>
           <li>Every house that lands raises the multiplier.</li>
           <li>Now and then a <strong>golden house</strong> hangs on the crane: if it lands, the multiplier doubles.</li>
           <li>Press Cash out between drops to win your bet times the multiplier.</li>
@@ -235,11 +235,6 @@ export class Hud {
     const phone = matchMedia('(max-width: 860px)').matches;
     const top = this.el(phone ? '.go-ring' : '.panel').getBoundingClientRect().top;
     return this.frame.getBoundingClientRect().bottom - top + (phone ? 6 : 2);
-  }
-
-  fail() {
-    this.el('[data-toast]').textContent = 'The game did not load. Refresh the page to try again.';
-    this.el('[data-toast]').className = 'toast show lose';
   }
 
   private renderLadder() {
