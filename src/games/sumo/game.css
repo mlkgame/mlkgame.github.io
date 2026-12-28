@@ -736,8 +736,9 @@
     opacity: 0;
   }
 
-  .wrap.game {
-    width: calc(100% - 24px);
+  /* The game takes nearly the whole width, and the menu above lines up with it. */
+  :root {
+    --gutter: 12px;
   }
 
   .game {
