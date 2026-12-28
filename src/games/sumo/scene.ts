@@ -14,10 +14,8 @@ import { SPEECH } from './speech';
 import { Wrestler } from './wrestler';
 
 const NIGHT = '#15172f';
-/** Bottom of a hanging house of HOUSE_HEIGHT above the spot where it will land. The hook holds them all by the roof, so taller ones reach lower. */
+/** Bottom of the first hanging house, if it is HOUSE_HEIGHT tall, above the spot where it will land. The hook holds them all by the roof, so taller ones reach lower. */
 const HANG = 165;
-/** Once the tower has begun, the crane waits this much higher above it. */
-const HIGHER = 0.3 * HANG;
 const HOUSE_HEIGHT = 290;
 /** Room for the ropes above the hanging house. */
 const HEADROOM = 95;
@@ -25,6 +23,12 @@ const HEADROOM = 95;
 const ABOVE = HANG + HOUSE_HEIGHT + HEADROOM;
 /** What stands right above the controls before the first drop: the whole podium with some of the yard, or on phones just its edge. */
 const GROUND = { wide: SCENE.podiumY + 27, phone: SCENE.feetY + 40 };
+/** Once the tower has begun, the last house stands right above the controls, on this much of the roof below it. */
+const ROOF_SEEN = 105;
+/** The crane then leaves this much more room above its house. */
+const LOWER = 84;
+/** Seconds a house needs to fall as far as the first one does, and no house needs less. */
+const FALL = 0.34;
 /** After the first landing the camera stays this long with the wrestler, to see how he takes the weight. */
 const FACE = 0.85;
 /** Announcements stand this far below the landing spot. */
@@ -46,7 +50,7 @@ const HOOK = CABLE - HOUSE_HEIGHT - 78;
 /** Top of the house below the hook. */
 const ROOF = 78;
 /** The crane swings this far to each side, in radians, once every PERIOD seconds. */
-const SWING = 0.127;
+const SWING = 0.165;
 const PERIOD = 2.7;
 
 interface Lantern {
@@ -137,6 +141,8 @@ export class SumoScene {
   private time = 0;
   private leafTimer = 0;
   private viewScale = 1;
+  /** Scene units between the top of the view and the controls. */
+  private room = 0;
   /** The round has ended with a prize. */
   private won = false;
   /** The view is on its way back by itself: the player cannot scroll until it is there. */
@@ -358,7 +364,8 @@ export class SumoScene {
   private layout() {
     const { width, height } = this.app.screen;
     const ground = matchMedia('(max-width: 860px)').matches ? GROUND.phone : GROUND.wide;
-    this.viewScale = (height - this.controls()) / (ground - SCENE.towerY + ABOVE);
+    this.room = ground - SCENE.towerY + ABOVE;
+    this.viewScale = (height - this.controls()) / this.room;
     this.world.scale.set(this.viewScale);
     this.flash.scale.set(width, height);
     for (const banner of [this.prize, this.fallen]) {
@@ -471,18 +478,22 @@ export class SumoScene {
     return SCENE.towerY - levels[Math.min(step, levels.length) - 1]!;
   }
 
-  /** Camera height that leaves room for the crane and the house hanging above floor `step`. */
+  /** The top of the view while the house for floor `step` waits. */
+  private topFor(step: number) {
+    return step > 1 ? this.floorY(step - 1) + ROOF_SEEN - this.room : this.floorY(1) - ABOVE;
+  }
+
   private cameraFor(step: number) {
-    const seen = this.app.screen.height / this.viewScale;
-    return ABOVE + this.higher(step) - this.floorY(step) + SCENE.height - seen;
+    return SCENE.height - this.app.screen.height / this.viewScale - this.topFor(step);
   }
 
   private craneFor(step: number) {
-    return this.floorY(step) - HANG - this.higher(step) - CABLE;
+    return this.topFor(step) + HEADROOM + HOUSE_HEIGHT - CABLE + (step > 1 ? LOWER : 0);
   }
 
-  private higher(step: number) {
-    return step > 1 ? HIGHER : 0;
+  /** How long a house falls to `y`: the higher the crane, the longer. */
+  private fallTime(house: Container, y: number) {
+    return FALL * Math.sqrt(Math.max(1, (y - house.y) / HANG));
   }
 
   /** The tower bends like a reed: the top moves most, but never far enough to miss the next house. */
@@ -643,9 +654,10 @@ export class SumoScene {
     } else {
       // One corner touches first.
       touch += (Math.sign(rest.tilt) || 1) * 0.045;
+      const duration = this.fallTime(house, y);
       await gsap.timeline()
-        .to(house, { y, duration: 0.34, ease: 'power2.in' }, 0)
-        .to(house, { x: rest.x, rotation: touch, duration: 0.34, ease: 'sine.in' }, 0);
+        .to(house, { y, duration, ease: 'power2.in' }, 0)
+        .to(house, { x: rest.x, rotation: touch, duration, ease: 'sine.in' }, 0);
     }
     const restX = rest.x;
     const floor = { view: house, x: restX, tilt: touch };
@@ -684,7 +696,7 @@ export class SumoScene {
         rotation: side * tip.turn,
       };
     };
-    await gsap.to(house, { ...place(), duration: 0.36, ease: 'power2.in' });
+    await gsap.to(house, { ...place(), duration: this.fallTime(house, y), ease: 'power2.in' });
 
     this.tag.visible = false;
     const edge = { x: SCENE.centerX + side * EDGE, y: SCENE.towerY + y };
@@ -742,7 +754,7 @@ export class SumoScene {
     const side = Math.sign(x) || 1;
     const top = -this.levels[step - 1]!;
     this.tag.visible = false;
-    await gsap.to(house, { y: top + 6, x: side * 135, rotation: side * 0.12, duration: 0.36, ease: 'power2.in' });
+    await gsap.to(house, { y: top + 6, x: side * 135, rotation: side * 0.12, duration: this.fallTime(house, top), ease: 'power2.in' });
 
     this.onSound?.('crash', step);
     light?.settle();
