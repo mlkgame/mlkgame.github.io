@@ -15,21 +15,22 @@ export interface Game {
   focus?: number;
   logo: { src: string; width: number; height: number; top: number };
   isNew?: boolean;
-  /** Dark fade under the logo. */
-  shade?: boolean;
+  /** Height of the dark fade under the logo. */
+  shade?: number;
   /** Path from the site root. Without it the card is shown but not clickable. */
   href?: string;
 }
 
 const stackLogo = { src: logoStack, width: 156, height: 78, top: 137 };
-const city: Game = { title: 'Grand Stack', art: cardCity, logo: stackLogo, shade: true, href: 'games/sumo-stack/' };
-const sumo: Game = { title: 'Sumo Stack', art: cardSumo, focus: 38, logo: { src: logoSumo, width: 231, height: 116, top: 112 }, isNew: true, href: 'games/sumo-stack/' };
+const city: Game = { title: 'Grand Stack', art: cardCity, logo: stackLogo, shade: 80, href: 'games/sumo-stack/' };
+const sumo: Game = { title: 'Sumo Stack', art: cardSumo, focus: 38, logo: { src: logoSumo, width: 231, height: 116, top: 112 }, shade: 108, isNew: true, href: 'games/sumo-stack/' };
+const fruit: Game = { title: 'Fruit Heist', art: cardFruit, logo: { src: logoFruit, width: 166, height: 111, top: 122 }, shade: 108, isNew: true, href: 'games/fruit-heist/' };
 const japan: Game = { ...city, art: cardJapan, tall: true };
 
 /** Order and repeats follow the Figma catalogue: replace the repeats as new games appear. */
 export const GAMES: Game[] = [
   sumo,
-  { title: 'Fruit Heist', art: cardFruit, logo: { src: logoFruit, width: 166, height: 110, top: 12 }, isNew: true },
+  fruit,
   city,
   japan,
   japan,

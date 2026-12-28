@@ -1,31 +1,46 @@
 import gsap from 'gsap';
-import { money } from '../../engine/money';
-import { RTP, ladder } from '../../engine/math';
-import type { CrashRound } from '../../engine/round';
-import type { Part } from '../../engine/sound';
-import chevron from '../../site/icons/chevron-down.svg';
-import down from '../../site/icons/ladder-down.svg';
-import expand from '../../site/icons/expand.svg';
-import gear from '../../site/icons/gear.svg';
-import knob from '../../site/icons/ladder-knob.svg';
-import list from '../../site/icons/list.svg';
-import minus from '../../site/icons/minus.svg';
-import plus from '../../site/icons/plus.svg';
-import shrink from '../../site/icons/shrink.svg';
-import shineCash from '../../site/icons/shine-cash.svg';
-import shineGo from '../../site/icons/shine-go.svg';
-import up from '../../site/icons/ladder-up.svg';
-import user from '../../site/icons/user.svg';
-import logo from '../../site/img/logo-sumo-stack.webp';
-import { BET, BONUS, DIFFICULTIES, TOP_UP } from './config';
+import { money } from '../engine/money';
+import { type Bonus, type Difficulty, ladder, RTP } from '../engine/math';
+import type { CrashRound } from '../engine/round';
+import type { Part } from '../engine/sound';
+import chevron from '../site/icons/chevron-down.svg';
+import down from '../site/icons/ladder-down.svg';
+import expand from '../site/icons/expand.svg';
+import gear from '../site/icons/gear.svg';
+import knob from '../site/icons/ladder-knob.svg';
+import list from '../site/icons/list.svg';
+import minus from '../site/icons/minus.svg';
+import plus from '../site/icons/plus.svg';
+import shrink from '../site/icons/shrink.svg';
+import shineCash from '../site/icons/shine-cash.svg';
+import shineGo from '../site/icons/shine-go.svg';
+import up from '../site/icons/ladder-up.svg';
+import user from '../site/icons/user.svg';
 
 /** Rungs shown from the knob up, and the distance between them in pixels. */
 const ROWS = 5;
 const RUNG = 37;
 const NAMES = ['Pink Boy', 'Lucky Fox', 'Ronin', 'Mochi', 'Big Tanaka', 'Night Owl', 'Koi King', 'Zen Cat'];
 
+/** What one game has different from the others. */
+export interface Setup {
+  title: string;
+  logo: { src: string; width: number; height: number };
+  difficulties: Difficulty[];
+  bonus: Bonus;
+  /** Cents. */
+  bet: { min: number; max: number; step: number };
+  topUp: number;
+  /** The names of a step and of the chance to pass it, for the table of odds. */
+  odds: { steps: string; pass: string };
+  /** The points of How to play, and what has to be known about the table under them. */
+  rules: string[];
+  note: string;
+}
+
 interface Actions {
-  go(): void;
+  /** Without it there is no GO button: the game itself is pressed. */
+  go?(): void;
   cashOut(): void;
   setSound(part: Part, on: boolean): void;
   setStill(on: boolean): void;
@@ -45,10 +60,11 @@ export class Hud {
   private rungs: { label: HTMLElement; dot: HTMLElement }[] = [];
   private rungsFor = '';
 
-  constructor(private round: CrashRound, actions: Actions, still: boolean, sound: (part: Part) => boolean) {
+  constructor(private round: CrashRound, private setup: Setup, actions: Actions, still: boolean, sound: (part: Part) => boolean) {
+    const { title, logo, difficulties, bonus, odds, rules, note } = setup;
     this.root.innerHTML = `
       <div class="top">
-        <img class="game-logo" src="${logo}" width="128" height="64" alt="Sumo Stack" />
+        <img class="game-logo" src="${logo.src}" width="${logo.width}" height="${logo.height}" alt="${title}" />
         <div class="feed" aria-hidden="true">
           <span class="online"><i class="pulse"></i>On-line: <span data-online>32,498</span></span>
           <span class="feed-title">Live wins:</span>
@@ -68,18 +84,13 @@ export class Hud {
       <div class="sheet rules" data-sheet="rules" hidden>
         <h2>How to play</h2>
         <ol>
-          <li>Choose your bet and difficulty.</li>
-          <li>Press GO. The crane drops a house on the tower.</li>
-          <li>Every house that lands raises the multiplier.</li>
-          <li>Now and then a <strong>golden house</strong> hangs on the crane: if it lands, the multiplier doubles.</li>
-          <li>Press Cash out between drops to win your bet times the multiplier.</li>
-          <li>If a house falls, the round ends and the bet is lost.</li>
+          ${rules.map((r) => `<li>${r}</li>`).join('')}
         </ol>
         <table>
-          <thead><tr><th>Difficulty</th><th>Floors</th><th>Lands</th><th>Top win</th></tr></thead>
-          <tbody>${DIFFICULTIES.map((d) => `<tr><td>${d.label}</td><td>${d.steps}</td><td>${Math.round(d.land * 100)}%</td><td>x${ladder(d, BONUS).at(-1)!.toFixed(2)}</td></tr>`).join('')}</tbody>
+          <thead><tr><th>Difficulty</th><th>${odds.steps}</th><th>${odds.pass}</th><th>Top win</th></tr></thead>
+          <tbody>${difficulties.map((d) => `<tr><td>${d.label}</td><td>${d.steps}</td><td>${Math.round(d.land * 100)}%</td><td>x${ladder(d, bonus).at(-1)!.toFixed(2)}</td></tr>`).join('')}</tbody>
         </table>
-        <p>Lands is the chance that one drop holds. Top win is without golden houses; about one drop in ${Math.round(1 / BONUS.chance)} brings one, never the first. The top floor pays out by itself. Average return: ${(RTP * 100).toFixed(1)}%.</p>
+        <p>${note} Average return: ${(RTP * 100).toFixed(1)}%.</p>
         <p>This is a demo with play money.</p>
       </div>
       <div class="sheet" data-sheet="settings" hidden>
@@ -99,7 +110,7 @@ export class Hud {
             <button data-level="1" aria-label="Harder"><img class="flip" src="${chevron}" width="16" height="16" alt="" /></button>
             <button data-level="-1" aria-label="Easier"><img src="${chevron}" width="16" height="16" alt="" /></button>
           </div>
-          <div class="levels" role="group" aria-label="Difficulty" hidden>${DIFFICULTIES.map((d, i) => `<button data-pick="${i}">${d.label}</button>`).join('')}</div>
+          <div class="levels" role="group" aria-label="Difficulty" hidden>${difficulties.map((d, i) => `<button data-pick="${i}">${d.label}</button>`).join('')}</div>
         </div>
         <div class="cell bet">
           <div class="row"><span class="dim">Bet</span><button class="link" data-max>Max</button></div>
@@ -114,19 +125,19 @@ export class Hud {
           <span>Cash out</span>
           <span class="value"><span class="coin">$</span><strong data-payout></strong></span>
         </button>
-        <span class="go-ring"><button class="go" data-go>GO<img class="shine" src="${shineGo}" width="38" height="84" alt="" /></button></span>
+        ${actions.go ? `<span class="go-ring"><button class="go" data-go>GO<img class="shine" src="${shineGo}" width="38" height="84" alt="" /></button></span>` : ''}
         <button class="cell icon" data-open="rules" aria-label="Rules" aria-expanded="false"><img src="${list}" width="24" height="24" alt="" /></button>
         <button class="cell icon" data-open="settings" aria-label="Settings" aria-expanded="false"><img src="${gear}" width="24" height="24" alt="" /></button>
       </div>`;
 
-    this.on('[data-go]', actions.go);
+    if (actions.go) this.on('[data-go]', actions.go);
     this.on('[data-cash]', actions.cashOut);
-    this.on('[data-topup]', () => (round.balance += TOP_UP));
-    this.on('[data-max]', () => (round.bet = this.betOf(Math.floor(round.balance / BET.step) * BET.step)));
-    this.on('[data-bet]', (el) => (round.bet = this.betOf(round.bet + Number(el.dataset['bet']) * BET.step)));
-    this.on('[data-level]', (el) => (round.difficulty = this.shift(DIFFICULTIES, round.difficulty, Number(el.dataset['level']))));
+    this.on('[data-topup]', () => (round.balance += setup.topUp));
+    this.on('[data-max]', () => (round.bet = this.betOf(Math.floor(round.balance / setup.bet.step) * setup.bet.step)));
+    this.on('[data-bet]', (el) => (round.bet = this.betOf(round.bet + Number(el.dataset['bet']) * setup.bet.step)));
+    this.on('[data-level]', (el) => (round.difficulty = this.shift(difficulties, round.difficulty, Number(el.dataset['level']))));
     this.on('[data-pick]', (el) => {
-      round.difficulty = DIFFICULTIES[Number(el.dataset['pick'])]!;
+      round.difficulty = difficulties[Number(el.dataset['pick'])]!;
       this.showLevels(false);
       this.el('[data-levels]').focus();
     });
@@ -217,27 +228,27 @@ export class Hud {
   }
 
   render() {
-    const { round, locked } = this;
+    const { round, locked, setup } = this;
     const idle = round.phase === 'idle' && !locked;
     this.el('[data-balance]').textContent = money(round.balance);
     this.el('[data-bet-value]').textContent = money(round.bet);
     this.el('[data-difficulty]').textContent = round.difficulty.label;
     this.el('[data-payout]').textContent = money(round.step ? round.payout : round.bet);
-    this.button('[data-go]').disabled = locked || !round.canDrop;
+    this.each('[data-go]', (b) => (b.disabled = locked || !round.canDrop));
     this.button('[data-cash]').disabled = locked || round.phase !== 'waiting';
     this.button('[data-topup]').disabled = this.button('[data-max]').disabled = !idle;
-    this.each('[data-bet]', (b) => (b.disabled = !idle || this.betOf(round.bet + Number(b.dataset['bet']) * BET.step) === round.bet));
-    this.each('[data-level]', (b) => (b.disabled = !idle || this.shift(DIFFICULTIES, round.difficulty, Number(b.dataset['level'])) === round.difficulty));
+    this.each('[data-bet]', (b) => (b.disabled = !idle || this.betOf(round.bet + Number(b.dataset['bet']) * setup.bet.step) === round.bet));
+    this.each('[data-level]', (b) => (b.disabled = !idle || this.shift(setup.difficulties, round.difficulty, Number(b.dataset['level'])) === round.difficulty));
     this.button('[data-levels]').disabled = !idle;
     if (!idle) this.showLevels(false);
-    this.each('[data-pick]', (b) => b.setAttribute('aria-pressed', String(DIFFICULTIES[Number(b.dataset['pick'])] === round.difficulty)));
+    this.each('[data-pick]', (b) => b.setAttribute('aria-pressed', String(setup.difficulties[Number(b.dataset['pick'])] === round.difficulty)));
     this.renderLadder();
   }
 
-  /** Height the controls take at the bottom. On phones GO stands in front of the wrestler, so it counts too. */
+  /** Height the controls take at the bottom. On phones GO sticks out of the panel, so it counts too. */
   footprint() {
     const phone = matchMedia('(max-width: 860px)').matches;
-    const top = this.el(phone ? '.go-ring' : '.panel').getBoundingClientRect().top;
+    const top = (phone && this.root.querySelector('.go-ring') || this.el('.panel')).getBoundingClientRect().top;
     return this.frame.getBoundingClientRect().bottom - top + (phone ? 6 : 2);
   }
 
@@ -296,7 +307,8 @@ export class Hud {
   }
 
   private betOf(cents: number) {
-    return Math.min(BET.max, Math.max(BET.min, cents));
+    const { min, max } = this.setup.bet;
+    return Math.min(max, Math.max(min, cents));
   }
 
   private toggleSheet(name: string) {

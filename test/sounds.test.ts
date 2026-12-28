@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { pitchOf, SOUNDS, TOP_NOTE } from '../src/games/sumo/sounds';
 import { SPEECH } from '../src/games/sumo/speech';
-import { pitch } from '../src/games/sumo/music';
+import { pitch } from '../src/engine/synth';
 
 describe.each(Object.entries(SOUNDS))('sound %s', (name, draw) => {
   const { data } = draw();

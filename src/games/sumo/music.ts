@@ -1,4 +1,4 @@
-import { Clip } from '../../engine/synth';
+import { Clip, pitch } from '../../engine/synth';
 
 /** Half a beat, in seconds: an easy walk. */
 const STEP = 0.31;
@@ -47,13 +47,6 @@ const FLUTE: [bar: number, step: number, note: string, steps: number][] = [
 const PULLED = new Set(['0:4', '4:4', '8:0', '12:0', '24:4', '29:0']);
 const RUNS = [7, 23];
 const FALL = ['A5', 'F#5', 'E5', 'D5', 'B4', 'A4', 'F#4'];
-
-const SEMITONES: Record<string, number> = { C: -9, D: -7, E: -5, F: -4, G: -2, A: 0, B: 2 };
-
-export function pitch(note: string) {
-  const [, letter, sharp, octave] = /^([A-G])(#?)(\d)$/.exec(note)!;
-  return 440 * 2 ** ((SEMITONES[letter!]! + (sharp ? 1 : 0)) / 12 + Number(octave) - 4);
-}
 
 /** More than a minute of a quiet garden: two kotos, a bamboo flute, a bowl bell and the bamboo pipe that tips over into the pond. */
 export function garden() {

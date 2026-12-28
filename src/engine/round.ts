@@ -25,7 +25,7 @@ export class CrashRound {
   step = 0;
   /** What the bonuses of this round have multiplied the ladder by. */
   boost = 1;
-  /** The next drop carries the bonus. A round has one at most. */
+  /** The next drop carries the bonus. A round has one at most, unless the bonus says otherwise. */
   golden = false;
   /** Makes this drop golden whatever the odds say: for showing it. */
   forceGoldenAt?: number;
@@ -68,7 +68,7 @@ export class CrashRound {
     const step = this.step + 1;
     const landed = step !== this.crashAt;
     const more = landed && step < this.difficulty.steps;
-    const goldenNext = more && (step + 1 === this.forceGoldenAt || (!this.golden && this.boost === 1 && this.random() < this.bonus.chance));
+    const goldenNext = more && (step + 1 === this.forceGoldenAt || ((this.bonus.many || (!this.golden && this.boost === 1)) && this.random() < this.bonus.chance));
     this.pending = { step, landed, golden: this.golden, goldenNext };
     return this.pending;
   }

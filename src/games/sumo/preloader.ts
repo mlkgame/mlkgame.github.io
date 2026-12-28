@@ -1,6 +1,6 @@
-import './preloader.css';
 import { Pendulum } from '../../engine/pendulum';
 import { ramp } from '../../engine/ramp';
+import { Loading } from '../../ui/loading';
 import { Fire, type FireSpot } from './fire';
 
 const pictures = import.meta.glob<string>(['./preloader/*.webp', '!./preloader/scene.webp'], { eager: true, import: 'default' });
@@ -45,57 +45,26 @@ interface Leaf {
   turn: [x: number, y: number, z: number];
 }
 
-/** ?loading=30 keeps the screen for at least 30 seconds, for a good look at it. */
-const LEAST = Number(new URLSearchParams(location.search).get('loading')) || 2;
-
 /** The screen shown while the game loads. It does without PixiJS, which is part of what is loading. */
-class Preloader {
-  private root = document.querySelector<HTMLElement>('#preloader')!;
+class Preloader extends Loading {
   private scene = this.root.querySelector<HTMLElement>('.picture')!;
-  private bar = this.root.querySelector<HTMLElement>('.meter b')!;
-  private percent = this.root.querySelector<HTMLElement>('strong')!;
-  private still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  private started = performance.now();
-  private last = this.started;
-  private loaded = 0;
-  private shown = 0;
   private lanterns: { view: HTMLElement; light?: HTMLElement; x: number; pendulum: Pendulum }[] = [];
   private fires: { fire: Fire; light: HTMLElement }[] = [];
   private leaves: Leaf[] = [];
   /** The part of the painting inside the frame. */
   private seen = { left: 0, right: WIDTH };
   private sizes = new ResizeObserver(() => this.fit());
-  private full?: () => void;
-  private gone = false;
 
   constructor() {
+    super();
     this.sizes.observe(this.root);
     const painting = this.scene.querySelector('img')!;
     // Without the painting there is still the logo and the bar.
     painting.decode().then(() => this.light(painting), () => {});
-    requestAnimationFrame((now) => this.tick(now));
   }
 
-  /** How much of the game has arrived, 0 to 1. */
-  progress(share: number) {
-    this.loaded = Math.max(this.loaded, share);
-  }
-
-  /** Runs the bar to its end and uncovers the game. */
-  async finish() {
-    this.loaded = 1;
-    await new Promise<void>((done) => (this.full = done));
-    this.root.classList.add('done');
-    setTimeout(() => {
-      this.gone = true;
-      this.sizes.disconnect();
-      this.root.remove();
-    }, 550);
-  }
-
-  fail() {
-    this.root.classList.add('failed');
-    this.root.querySelector('.status span')!.textContent = 'The game did not load. Refresh the page to try again.';
+  protected override close() {
+    this.sizes.disconnect();
   }
 
   /** Covers the frame. Narrow frames look at the tower, wide ones at the whole painting. */
@@ -157,29 +126,7 @@ class Preloader {
     return (0.55 + 0.45 * Math.sin(time * 0.43 + 1) * Math.sin(time * 0.17 + 1)) * (Math.sin(time * 1.9) + 0.45 * Math.sin(time * 3.7) + 0.35);
   }
 
-  private tick(now: number) {
-    if (this.gone) return;
-    requestAnimationFrame((next) => this.tick(next));
-    // Unpacking the game holds frames up; nothing should jump after that.
-    const dt = Math.min(0.05, Math.max(0.001, (now - this.last) / 1000));
-    this.last = now;
-    this.count(dt, (now - this.started) / 1000);
-    if (!this.still) this.move((now - this.started) / 1000, dt);
-  }
-
-  private count(dt: number, time: number) {
-    const aim = Math.min(this.loaded, time / LEAST);
-    this.shown = Math.max(this.shown, Math.min(aim, this.shown + (aim - this.shown) * Math.min(1, dt * 7) + dt * 0.02));
-    const percent = Math.floor(this.shown * 100 + 0.01);
-    this.bar.style.transform = `scaleX(${this.shown})`;
-    if (this.percent.textContent !== `${percent}%`) {
-      this.percent.textContent = `${percent}%`;
-      this.root.querySelector('.meter')!.setAttribute('aria-valuenow', String(percent));
-    }
-    if (this.shown >= 1) this.full?.();
-  }
-
-  private move(time: number, dt: number) {
+  protected override move(time: number, dt: number) {
     this.lanterns.forEach(({ view, light, x, pendulum }, i) => {
       const angle = pendulum.step(0, 0, this.wind(time + x * 0.004) * 3.4, dt);
       view.style.transform = `rotate(${angle}rad)`;

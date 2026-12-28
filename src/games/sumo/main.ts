@@ -2,8 +2,9 @@ import { secureRandom } from '../../engine/math';
 import { money } from '../../engine/money';
 import { CrashRound } from '../../engine/round';
 import { Sound } from '../../engine/sound';
-import { BET, BONUS, CLOSE_CALL, DIFFICULTIES, START_BALANCE } from './config';
-import { Hud } from './hud';
+import logo from '../../site/img/logo-sumo-stack.webp';
+import { BET, BONUS, CLOSE_CALL, DIFFICULTIES, START_BALANCE, TOP_UP } from './config';
+import { Hud } from '../../ui/hud';
 import { preloader } from './preloader';
 import { SumoScene } from './scene';
 import { pitchOf, type SoundName } from './sounds';
@@ -51,7 +52,24 @@ scene.onTalk = (phrase, near) => {
 };
 /** Starts switched off for people who ask their system for less motion. */
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const hud = new Hud(round, { go, cashOut, setSound: (part, on) => sound.turn(part, on), setStill: (on) => (scene.still = on) }, still, (part) => sound.enabled(part));
+const hud = new Hud(round, {
+  title: 'Sumo Stack',
+  logo: { src: logo, width: 128, height: 64 },
+  difficulties: DIFFICULTIES,
+  bonus: BONUS,
+  bet: BET,
+  topUp: TOP_UP,
+  odds: { steps: 'Floors', pass: 'Lands' },
+  rules: [
+    'Choose your bet and difficulty.',
+    'Press GO. The crane drops a house on the tower.',
+    'Every house that lands raises the multiplier.',
+    'Now and then a <strong>golden house</strong> hangs on the crane: if it lands, the multiplier doubles.',
+    'Press Cash out between drops to win your bet times the multiplier.',
+    'If a house falls, the round ends and the bet is lost.',
+  ],
+  note: `Lands is the chance that one drop holds. Top win is without golden houses; about one drop in ${Math.round(1 / BONUS.chance)} brings one, never the first. The top floor pays out by itself.`,
+}, { go, cashOut, setSound: (part, on) => sound.turn(part, on), setStill: (on) => (scene.still = on) }, still, (part) => sound.enabled(part));
 scene.still = still;
 
 /**

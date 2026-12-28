@@ -4,7 +4,7 @@ import { Particles } from '../../engine/particles';
 import { Pendulum } from '../../engine/pendulum';
 import type { Drop } from '../../engine/round';
 import { leaf, shard, softSpot, twinkle } from '../../engine/textures';
-import { Banner, BLUE, GOLD, GREEN, RED } from './banner';
+import { Banner, BLUE, GOLD, GREEN, RED } from '../../engine/banner';
 import { CROOKED, HOUSES, type HouseArt, LAYERS, nextHouse, OVERLAP, OWN_HOUSE, restingPlace, SCENE } from './config';
 import { GoldenLight } from './golden';
 import { type Hanging, PaintedHouse } from './house';

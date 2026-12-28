@@ -1,0 +1,113 @@
+@import '@fontsource/lilita-one/latin-400.css';
+
+/* Everything is nested to outrank src/ui/game.css: in the built site the two may load in either order. */
+html {
+  /* The scene draws its own shade, so that the basket and the fruit stay above it. */
+  #hud {
+    background: none;
+  }
+
+  .game-logo {
+    margin: 0 5px 0 -4px;
+  }
+
+  .ladder ol {
+    font-family: 'Lilita One', sans-serif;
+  }
+
+  .ladder li {
+    font-size: 18px;
+    letter-spacing: 0.3px;
+  }
+
+  .ladder small {
+    font-size: 11px;
+  }
+
+  .ladder li[aria-current] {
+    color: #ffe14a;
+    font-size: 25px;
+    -webkit-text-stroke-color: #7a1204;
+  }
+
+  .ladder li[aria-current] small {
+    font-size: 15px;
+  }
+
+  .rail {
+    background: #4a1c6e;
+  }
+
+  /* What to do now */
+  .prompt {
+    position: absolute;
+    top: 58px;
+    left: 50%;
+    display: flex;
+    justify-content: center;
+    width: min(100% - 24px, 620px);
+    translate: -50%;
+    pointer-events: none;
+  }
+
+  .prompt span {
+    padding: 9px 26px 10px;
+    border: 2px solid #e0ab3a;
+    border-radius: 99px;
+    background: linear-gradient(#3b1458f2, #1d0a33f2);
+    box-shadow: 0 6px 24px #0008, inset 0 0 0 2px #0006, inset 0 2px 0 3px #ffffff1f;
+    color: #ffe9a3;
+    font: 400 clamp(17px, 2.2cqw, 24px)/1.15 'Lilita One', sans-serif;
+    letter-spacing: 0.4px;
+    text-align: center;
+    text-shadow: 0 2px 0 #1a0628;
+    text-wrap: balance;
+  }
+
+  .prompt span:empty {
+    display: none;
+  }
+
+  .prompt .bad {
+    border-color: #ff6a4d;
+    background: linear-gradient(#7c0f14f2, #3f0509f2);
+    color: #fff;
+  }
+
+  .prompt .good {
+    border-color: #6dff7c;
+    background: linear-gradient(#0f6a2af2, #053a14f2);
+    color: #fff;
+  }
+
+  .chests button {
+    position: absolute;
+    border-radius: 16px;
+  }
+
+  .chests button:focus-visible {
+    outline: 3px solid #ffe14a;
+    outline-offset: 4px;
+  }
+
+  #preloader .loading img {
+    width: 306px;
+    max-width: 80vw;
+    margin-bottom: 23px;
+  }
+
+  @media (max-width: 860px) {
+    .game-logo {
+      width: 84px;
+      margin-right: 0;
+    }
+
+    .prompt {
+      top: 74px;
+    }
+
+    .prompt span {
+      padding: 7px 18px 8px;
+    }
+  }
+}

@@ -10,7 +10,7 @@ const RIBBON = `<span class="ribbon"><span class="row"><b>NEW</b>${'<b aria-hidd
 const card = ({ title, art, tall, focus, logo, isNew, shade, href }: Game) => {
   const tag = href ? 'a' : 'div';
   const link = href ? `href="./${href}"` : 'title="Coming soon"';
-  return `<li><${tag} class="card${shade ? ' shade' : ''}" ${link}>
+  return `<li><${tag} class="card${shade ? ' shade' : ''}"${shade ? ` style="--shade:${shade}px"` : ''} ${link}>
     <img class="art${tall ? ' tall' : ''}" src="${art}" alt=""${focus === undefined ? '' : ` style="object-position:${focus}% 0"`} />
     ${isNew ? RIBBON : ''}
     <img class="mark" src="${logo.src}" width="${logo.width}" height="${logo.height}" alt="${title}"

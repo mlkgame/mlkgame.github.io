@@ -1,6 +1,6 @@
 import { Container, Sprite, Text, type Texture } from 'pixi.js';
 import { aura, sweep } from '../../engine/textures';
-import { GOLD, lettering, sharedRays } from './banner';
+import { GOLD, lettering, sharedRays } from '../../engine/banner';
 import { HOUSE_WIDTH } from './config';
 
 /** Seconds from one glint to the next, and how long one takes to cross the house. */

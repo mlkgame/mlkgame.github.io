@@ -15,6 +15,8 @@ export interface Bonus {
   /** Chance that a drop carries it. The first drop of a round never does. */
   chance: number;
   times: number;
+  /** One round may bring several. Without it there is one at most. */
+  many?: boolean;
 }
 
 export const NO_BONUS: Bonus = { chance: 0, times: 1 };

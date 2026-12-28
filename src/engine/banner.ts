@@ -1,14 +1,16 @@
 import gsap from 'gsap';
 import { Container, Sprite, Text, type Texture } from 'pixi.js';
-import { rays } from '../../engine/textures';
+import { rays } from './textures';
 
 /** Colours of an announcement: the big word, the small line above it, their outline, the beams and the dark behind. */
-interface Look {
+export interface Look {
   big: string;
   small: string;
   edge: string;
   light: number;
   shade: number;
+  /** Bungee, unless the game has letters of its own. */
+  font?: string;
 }
 
 export const GOLD: Look = { big: '#ffd83d', small: '#fff6d8', edge: '#7a1204', light: 0xffcf4a, shade: 0x2a0800 };
@@ -17,8 +19,8 @@ export const RED: Look = { big: '#ff4b36', small: '#ffece6', edge: '#4d0308', li
 
 export const BLUE: Look = { big: '#62e4ff', small: '#ecfbff', edge: '#07304f', light: 0x4fd0ff, shade: 0x00182b };
 
-export const lettering = (fontSize: number, { big, edge }: Look) => ({
-  fontFamily: 'Bungee',
+export const lettering = (fontSize: number, { big, edge, font = 'Bungee' }: Look) => ({
+  fontFamily: font,
   fontSize,
   fill: big,
   stroke: { color: edge, width: Math.round(fontSize / 5), join: 'round' as const },

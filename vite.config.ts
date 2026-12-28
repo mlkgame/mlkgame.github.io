@@ -18,6 +18,7 @@ export default defineConfig({
       input: {
         catalog: resolve(import.meta.dirname, 'index.html'),
         sumo: resolve(import.meta.dirname, 'games/sumo-stack/index.html'),
+        fruit: resolve(import.meta.dirname, 'games/fruit-heist/index.html'),
       },
     },
   },

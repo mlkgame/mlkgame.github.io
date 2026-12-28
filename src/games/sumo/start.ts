@@ -1,5 +1,5 @@
 import '../../site/style.css';
-import './game.css';
+import '../../ui/game.css';
 import { mountHeader } from '../../site/header';
 import { preloader } from './preloader';
 

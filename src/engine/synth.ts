@@ -25,6 +25,14 @@ interface Noise extends Hit {
   q?: number;
 }
 
+const SEMITONES: Record<string, number> = { C: -9, D: -7, E: -5, F: -4, G: -2, A: 0, B: 2 };
+
+/** The frequency of a note such as "A4" or "C#5". */
+export function pitch(note: string) {
+  const [, letter, sharp, octave] = /^([A-G])(#?)(\d)$/.exec(note)!;
+  return 440 * 2 ** ((SEMITONES[letter!]! + (sharp ? 1 : 0)) / 12 + Number(octave) - 4);
+}
+
 /** The same numbers every time, so a sound that was checked is the sound that plays. */
 export function dice(seed: number) {
   return () => {
