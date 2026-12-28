@@ -10,6 +10,7 @@ import { GoldenLight } from './golden';
 import { type Hanging, PaintedHouse } from './house';
 import { Panda } from './panda';
 import { Sky, type View } from './sky';
+import { SPEECH } from './speech';
 import { Wrestler } from './wrestler';
 
 const NIGHT = '#15172f';
@@ -74,7 +75,9 @@ export class SumoScene {
   controls = () => 92;
 
   /** Called on the frame something can be heard. `step` is the floor it happens on. */
-  onSound?: (name: 'release' | 'land' | 'crash' | 'pop' | 'stomp' | 'crane' | 'golden' | 'bonus' | 'teeter' | 'phew', step: number) => void;
+  onSound?: (name: 'release' | 'land' | 'crash' | 'pop' | 'stomp' | 'crane' | 'golden' | 'bonus' | 'teeter' | 'phew' | 'groan' | 'laugh', step: number) => void;
+  /** The wrestler says this one of SPEECH, or falls silent halfway. `near` is 0 when the camera is far above him, 1 when he is in full view. */
+  onTalk?: (phrase: number | null, near: number) => void;
 
   /** Called now and then with the strength of the blizzard and of space, from 0 to 1. */
   onWeather?: (storm: number, space: number) => void;
@@ -251,7 +254,13 @@ export class SumoScene {
     this.wrestler.onStomp = (side) => {
       this.dust(centerX + side * 165, SCENE.feetY, 0.5);
       this.onSound?.('stomp', 0);
-      if (this.panda.jolt()) this.wrestler.laugh();
+      if (!this.panda.jolt()) return;
+      this.wrestler.laugh();
+      this.onSound?.('laugh', 0);
+    };
+    this.wrestler.onTalk = (phrase) => {
+      this.onTalk?.(phrase, this.near);
+      if (phrase !== null) this.panda.listen(SPEECH[phrase]!.mood);
     };
     this.tower.addChild(this.wrestler.view);
     this.standWrestler();
@@ -358,6 +367,12 @@ export class SumoScene {
     }
     gsap.killTweensOf(this.camera, 'y');
     this.camera.y = this.cameraFor(this.next);
+  }
+
+  /** How close the camera is to the wrestler, from 0 to 1. */
+  get near() {
+    const { camera } = this;
+    return 1 - Math.max(0, Math.min(1, (camera.y - this.cameraFor(1) - camera.look) / 900));
   }
 
   /** Gusts: calm spells and stronger pushes, shared by everything that hangs. */
@@ -608,6 +623,10 @@ export class SumoScene {
       if (!this.still) this.onSound?.('crane', step);
       if (golden) this.onSound?.('golden', step);
       await gsap.to(this.crane, { y: this.craneFor(step), duration: 0.65, ease: 'back.out(1.15)', overwrite: true });
+      if (golden && !this.still) {
+        this.wrestler.marvel();
+        this.panda.marvel();
+      }
     };
     this.loaded = move();
   }
@@ -641,6 +660,7 @@ export class SumoScene {
     if (!this.still) {
       this.wrestler.hit(step);
       this.panda.approve();
+      this.onSound?.('groan', step);
     }
     for (const l of this.lanterns) l.pendulum.speed += rand(-1, 1) * (l.house === house ? 7 : l.house.parent === this.tower ? 2.5 : 0);
     this.impact(SCENE.centerX + restX, this.floorY(step), 1);

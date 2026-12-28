@@ -2,6 +2,7 @@ import gsap from 'gsap';
 import { money } from '../../engine/money';
 import { RTP, ladder } from '../../engine/math';
 import type { CrashRound } from '../../engine/round';
+import type { Part } from '../../engine/sound';
 import chevron from '../../site/icons/chevron-down.svg';
 import down from '../../site/icons/ladder-down.svg';
 import expand from '../../site/icons/expand.svg';
@@ -26,7 +27,7 @@ const NAMES = ['Pink Boy', 'Lucky Fox', 'Ronin', 'Mochi', 'Big Tanaka', 'Night O
 interface Actions {
   go(): void;
   cashOut(): void;
-  setSound(on: boolean): void;
+  setSound(part: Part, on: boolean): void;
   setStill(on: boolean): void;
 }
 
@@ -44,7 +45,7 @@ export class Hud {
   private rungs: { label: HTMLElement; dot: HTMLElement }[] = [];
   private rungsFor = '';
 
-  constructor(private round: CrashRound, actions: Actions, still: boolean, sound: boolean) {
+  constructor(private round: CrashRound, actions: Actions, still: boolean, sound: (part: Part) => boolean) {
     this.root.innerHTML = `
       <div class="top">
         <img class="game-logo" src="${logo}" width="128" height="64" alt="Sumo Stack" />
@@ -83,8 +84,9 @@ export class Hud {
       </div>
       <div class="sheet" data-sheet="settings" hidden>
         <h2>Settings</h2>
-        <label>Sound<input type="checkbox" data-sound ${sound ? 'checked' : ''} /></label>
-        <label>Animation off<input type="checkbox" data-still ${still ? 'checked' : ''} /></label>
+        <label>Sound Effects<input type="checkbox" role="switch" data-sound="effects" ${sound('effects') ? 'checked' : ''} /></label>
+        <label>Background Music<input type="checkbox" role="switch" data-sound="music" ${sound('music') ? 'checked' : ''} /></label>
+        <label>Animation off<input type="checkbox" role="switch" data-still ${still ? 'checked' : ''} /></label>
       </div>
       <div class="panel">
         <div class="cell balance">
@@ -140,7 +142,9 @@ export class Hud {
       this.moveBelt();
     });
     this.on('[data-open]', (el) => this.toggleSheet(el.dataset['open']!));
-    this.el('[data-sound]').addEventListener('change', (e) => actions.setSound((e.target as HTMLInputElement).checked));
+    for (const box of this.root.querySelectorAll<HTMLInputElement>('[data-sound]')) {
+      box.addEventListener('change', () => actions.setSound(box.dataset['sound'] as Part, box.checked));
+    }
     const animation = this.el('[data-still]');
     const setStill = (on: boolean) => {
       this.still = on;

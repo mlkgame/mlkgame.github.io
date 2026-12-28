@@ -54,8 +54,9 @@ export class Clip {
   readonly data: Float32Array<ArrayBuffer>;
   readonly random: () => number;
 
-  constructor(readonly seconds: number, seed = 1) {
-    this.data = new Float32Array(Math.round(seconds * RATE));
+  /** Only `half` makes clips of another rate; everything here draws at RATE. */
+  constructor(readonly seconds: number, seed = 1, readonly rate = RATE) {
+    this.data = new Float32Array(Math.round(seconds * rate));
     this.random = dice(seed);
   }
 
@@ -122,6 +123,24 @@ export class Clip {
     return this;
   }
 
+  /** A bamboo flute: it starts a little flat, the breath hisses along, and long notes begin to tremble. */
+  blow({ at = 0, freq, length, volume }: { at?: number; freq: number; length: number; volume: number }) {
+    const breath = filter('band', 3);
+    const from = Math.round(at * RATE);
+    const to = Math.min(this.data.length, from + Math.round((length + 0.35) * RATE));
+    let phase = 0;
+    for (let i = from; i < to; i++) {
+      const t = (i - from) / RATE;
+      const tremble = Math.min(1, Math.max(0, (t - 0.35) / 0.7)) * Math.sin(2 * Math.PI * 4.7 * t);
+      phase += (2 * Math.PI * freq * (1 - 0.035 * Math.exp(-t / 0.05) + 0.006 * tremble)) / RATE;
+      const air = Math.min(1, t / 0.09) * (1 + 0.18 * tremble) * (t < length ? 1 - (0.35 * t) / length : 0.65 * Math.exp((length - t) / 0.07));
+      const body = Math.sin(phase) + 0.28 * air * Math.sin(2 * phase) + 0.12 * air * air * Math.sin(3 * phase);
+      const hiss = breath(this.random() * 2 - 1, freq * 2.02) * (0.22 + 0.7 * Math.exp(-t / 0.05));
+      this.data[i]! += volume * air * (body + hiss);
+    }
+    return this;
+  }
+
   /** Rounds off the loudest peaks, sets the level and closes the end without a click. */
   finish(peak: number, warmth = 1.4) {
     const { data } = this;
@@ -146,6 +165,31 @@ export class Clip {
     }
     const top = out.data.reduce((m, v) => Math.max(m, Math.abs(v)), 1e-9);
     for (let i = 0; i < length; i++) out.data[i]! *= peak / top;
+    return out;
+  }
+
+  /** Lays everything after `seconds` over the start: a tune that goes round while its last notes still ring. */
+  fold(seconds: number, peak: number) {
+    const length = Math.round(seconds * RATE);
+    const out = new Clip(seconds);
+    out.data.set(this.data.subarray(0, length));
+    for (let i = length; i < this.data.length; i++) out.data[(i - length) % length]! += this.data[i]!;
+    const top = out.data.reduce((m, v) => Math.max(m, Math.abs(v)), 1e-9);
+    for (let i = 0; i < length; i++) out.data[i]! *= peak / top;
+    return out;
+  }
+
+  /** Half the samples and half the memory, for long soft clips that go round. */
+  half() {
+    const { data } = this;
+    const { length } = data;
+    const out = new Clip(this.seconds, 1, RATE / 2);
+    const v = (i: number) => data[(i + length) % length]!;
+    // What the lower rate cannot hold is filtered out first, or it would come back as false notes.
+    for (let i = 0; i < out.data.length; i++) {
+      const at = i * 2;
+      out.data[i] = 0.5 * v(at) + 0.28125 * (v(at - 1) + v(at + 1)) - 0.03125 * (v(at - 3) + v(at + 3));
+    }
     return out;
   }
 }

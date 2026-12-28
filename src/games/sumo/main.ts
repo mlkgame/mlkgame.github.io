@@ -7,10 +7,18 @@ import { Hud } from './hud';
 import { preloader } from './preloader';
 import { SumoScene } from './scene';
 import { pitchOf, type SoundName } from './sounds';
+import { LAUGH_AT } from './speech';
+
+/** Soft enough to forget about. */
+const MUSIC = 0.85;
 
 const round = new CrashRound(START_BALANCE, BET.start, DIFFICULTIES[1]!, secureRandom, BONUS);
 const scene = new SumoScene();
-const sound = new Sound<SoundName>(new Worker(new URL('./sounds.worker.ts', import.meta.url), { type: 'module' }), { yard: 0.22, storm: 0 });
+const artists = [
+  new Worker(new URL('./sounds.worker.ts', import.meta.url), { type: 'module', name: 'music' }),
+  new Worker(new URL('./sounds.worker.ts', import.meta.url), { type: 'module', name: 'effects' }),
+];
+const sound = new Sound<SoundName>(artists, { yard: 0.22, storm: 0 }, { name: 'music', volume: MUSIC });
 scene.onSign = (shown) => hud.giveWay(shown);
 scene.onWeather = (storm, space) => {
   sound.surround({ yard: 0.22 * (1 - storm) * (1 - space), storm: 0.34 * storm });
@@ -28,12 +36,22 @@ scene.onSound = (name, step) => {
   else if (name === 'golden') sound.play('golden', { volume: 0.8, echo: 0.4 });
   else if (name === 'teeter') sound.play('teeter', { volume: 0.9 });
   else if (name === 'phew') sound.play('phew', { volume: 0.9, echo: 0.3 });
+  else if (name === 'groan') sound.play('groan', { rate: rate * rate, volume: 0.26 * scene.near, delay: 0.04 });
+  else if (name === 'laugh') sound.play('laugh', { volume: 0.36 * scene.near, delay: LAUGH_AT, echo: 0.25 });
   else if (name === 'crash') sound.play('crash', { rate, volume: 1.15 });
   else sound.play(name, { rate, volume: 0.55 });
+  const rest = { crash: 2.4, bonus: 2.6, teeter: 2 }[name as string];
+  if (rest) sound.duck(rest);
+};
+/** Cuts his words short when something happens to him. */
+let hush: (() => void) | undefined;
+scene.onTalk = (phrase, near) => {
+  hush?.();
+  hush = phrase === null ? undefined : sound.play(`talk${phrase}`, { volume: 0.32 * near, echo: 0.25 });
 };
 /** Starts switched off for people who ask their system for less motion. */
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const hud = new Hud(round, { go, cashOut, setSound: (on) => (sound.enabled = on), setStill: (on) => (scene.still = on) }, still, sound.enabled);
+const hud = new Hud(round, { go, cashOut, setSound: (part, on) => sound.turn(part, on), setStill: (on) => (scene.still = on) }, still, (part) => sound.enabled(part));
 scene.still = still;
 
 /**
@@ -94,6 +112,7 @@ async function end(step: number, payout: number) {
   hud.tell(payout > 0 ? `You won $${money(payout)}` : 'The tower fell');
   if (payout > 0) {
     sound.play('win', { echo: 0.3 });
+    sound.duck(2.6);
     await Promise.all([scene.celebrate(step, `$${money(payout)}`), pause(1300)]);
   }
   hud.climb(0);

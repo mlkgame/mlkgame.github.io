@@ -1,4 +1,7 @@
 import { Clip, filter, RATE } from '../../engine/synth';
+import { type Phrase, speak } from '../../engine/voice';
+import { garden } from './music';
+import { GROAN, LAUGH, SPEECH } from './speech';
 
 /** A big drum: the skin's pitch drops right after the hit. Small speakers only play its upper tones, so those are strong. */
 const drum = (clip: Clip, at: number, volume: number, low = 72) =>
@@ -29,7 +32,11 @@ export function pitchOf(step: number) {
   return 2 ** (Math.floor(i / 5) + SCALE[i % 5]! / 12);
 }
 
-export type SoundName = 'click' | 'release' | 'land' | 'note' | 'crash' | 'win' | 'pop' | 'stomp' | 'crane' | 'golden' | 'bonus' | 'teeter' | 'phew' | 'yard' | 'storm';
+/** A man of his size speaks low. */
+const VOICE = 104;
+const say = (phrase: Phrase, seed: number) => speak(new Clip(phrase.seconds + 0.12, seed), phrase, VOICE).finish(0.6, 1.6);
+
+export type SoundName = `talk${number}` | 'groan' | 'laugh' | 'music' | 'click' | 'release' | 'land' | 'note' | 'crash' | 'win' | 'pop' | 'stomp' | 'crane' | 'golden' | 'bonus' | 'teeter' | 'phew' | 'yard' | 'storm';
 
 export const SOUNDS: Record<SoundName, () => Clip> = {
   /** Two sticks of hard wood, for the small buttons. */
@@ -166,6 +173,10 @@ export const SOUNDS: Record<SoundName, () => Clip> = {
     return clip.finish(0.6);
   },
 
+  groan: () => say(GROAN, 83),
+  laugh: () => say(LAUGH, 89),
+  ...Object.fromEntries(SPEECH.map((phrase, i) => [`talk${i}`, () => say(phrase, 101 + i)])),
+
   /** The yard at dusk: wind over the walls and the fires in their bowls. */
   yard: () => {
     const clip = new Clip(17, 31);
@@ -200,4 +211,6 @@ export const SOUNDS: Record<SoundName, () => Clip> = {
     }
     return clip.loop(1.5, 0.6);
   },
+
+  music: garden,
 };

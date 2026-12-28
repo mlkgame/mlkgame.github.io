@@ -2,6 +2,8 @@ import gsap from 'gsap';
 import { Graphics, Sprite, type Texture } from 'pixi.js';
 import { blob, lines, Puppet, Spring } from '../../engine/puppet';
 import { ramp } from '../../engine/ramp';
+import type { Mood, Phrase } from '../../engine/voice';
+import { CHUCKLE, LAUGH_AT, SPEECH } from './speech';
 
 /** The painting the numbers below are measured on. sumo.png is the same picture at another size. */
 const ART = { width: 1344, height: 1085 };
@@ -10,6 +12,9 @@ const ART = { width: 1344, height: 1085 };
 const lid = (x: number, y: number, cx: number, rx: number, top: number) =>
   y < top ? 0 : (1 - ramp(0.55, 1, Math.abs(x - cx) / rx)) * (1 - ramp(top + 18, top + 34, y));
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
+
+/** Seconds between the things he says unasked. */
+const QUIET = [13, 24] as const;
 
 /** How much each part of the body moves one point of the mesh. */
 interface Point {
@@ -141,7 +146,7 @@ function point(x: number, y: number): Point {
 
 /** `mouth` is -1 shut, 0 as painted, 1 wide open. It counts as far as `act` goes; the rest is up to his mood. */
 const CALM = {
-  squat: 0, lean: 0, tilt: 0, look: 0, nod: 0, eyes: 0, grin: 0, stepL: 0, stepR: 0, strain: 0,
+  squat: 0, lean: 0, tilt: 0, look: 0, nod: 0, eyes: 0, wide: 0, grin: 0, stepL: 0, stepR: 0, strain: 0,
   act: 0, mouth: 0, frown: 0, brow: 0, worry: 0, flush: 0,
 };
 
@@ -164,11 +169,15 @@ interface Drop {
 /**
  * The sumo wrestler: one flat painting bent like a puppet. The soles stay on the podium and the palms
  * under the tower; between them the body breathes, squats under a landing, shifts its weight and stomps.
- * The face lives too: he shuts and opens his mouth, groans under a house, pants under a tall tower and laughs.
+ * The face lives too: he shuts and opens his mouth, groans under a house, pants under a tall tower, laughs, yawns,
+ * and now and then says something that nobody can make out.
  */
 export class Wrestler {
   /** A foot has hit the podium; -1 for the left of the picture, 1 for the right. */
   onStomp?: (side: number) => void;
+
+  /** He starts to say this one of SPEECH, or falls silent halfway. */
+  onTalk?: (phrase: number | null) => void;
 
   /** Somebody is asleep on duty: the next thing he does is stamp. */
   strict = false;
@@ -195,6 +204,11 @@ export class Wrestler {
   private cheeks: Sprite[];
   private sweat: Drop[] = [];
   private dripIn = 1;
+  private talkIn = 5;
+  /** What the last event left on his mind. */
+  private mind: Mood | null = null;
+  private lastPhrase = -1;
+  private talking = false;
 
   constructor(texture: Texture, width: number, spot: Texture) {
     this.scale = width / ART.width;
@@ -250,9 +264,9 @@ export class Wrestler {
   laugh() {
     const line = this.begin()
       .to(this.pose, { look: 0.8, act: 1, mouth: -0.9, brow: 0.9, duration: 0.18, ease: 'sine.out' }, 0.3)
-      .to(this.pose, { eyes: 1, nod: -1, tilt: -0.7, grin: 0.7, flush: 0.35, duration: 0.16, ease: 'power2.out' }, 0.62);
-    for (let i = 0; i < 5; i++) {
-      const at = 0.62 + i * 0.24;
+      .to(this.pose, { eyes: 1, nod: -1, tilt: -0.7, grin: 0.7, flush: 0.35, duration: 0.16, ease: 'power2.out' }, LAUGH_AT);
+    for (let i = 0; i < CHUCKLE.count; i++) {
+      const at = LAUGH_AT + i * CHUCKLE.every;
       line
         .to(this.pose, { mouth: 1 - i * 0.08, squat: -9, duration: 0.1, ease: 'sine.out' }, at)
         .call(() => void (this.belly.speed += 190), undefined, at)
@@ -270,6 +284,7 @@ export class Wrestler {
       .to(this.pose, { eyes: 0, mouth: 0, frown: 0.9, duration: 0.12 }, 0.95)
       .to(this.pose, { look: 1, tilt: -0.5, duration: 0.3, ease: 'sine.inOut' }, 1.05)
       .to(this.pose, { squat: 0, tilt: 0, nod: 0, look: 0, act: 0, frown: 0, worry: 0, duration: 0.6, ease: 'sine.inOut' }, 1.6);
+    this.mean('grumble', 2.6);
   }
 
   /** The house above is about to slip off on this side: he leans against it with all his might. */
@@ -295,6 +310,70 @@ export class Wrestler {
     this.pump(line, 0, 62);
     this.pump(line, 0.62, 62);
     line.to(this.pose, { grin: 0, act: 0, brow: 0, duration: 0.4 }, 1.6);
+    this.mean('boast', 1.9);
+  }
+
+  /** The next house is the golden one: he cannot believe his eyes. */
+  marvel() {
+    this.say('wonder');
+  }
+
+  /** Leaves something on his mind; he says it in `delay` seconds, unless something else happens first. */
+  private mean(mood: Mood, delay: number) {
+    this.mind = mood;
+    this.talkIn = delay;
+  }
+
+  /** Says something in this mood, his lips going with the voice. */
+  private say(mood: Mood) {
+    const line = this.begin();
+    const fits = SPEECH.flatMap((phrase, i) => (phrase.mood === mood && i !== this.lastPhrase ? i : []));
+    const chosen = fits[Math.floor(Math.random() * fits.length)]!;
+    const phrase = SPEECH[chosen]!;
+    this.lastPhrase = chosen;
+    const side = Math.random() < 0.5 ? -1 : 1;
+    const end = phrase.seconds;
+    line.to(this.pose, { act: 1, duration: 0.1 }, 0);
+    if (mood === 'grumble') {
+      line
+        .to(this.pose, { brow: -0.7, frown: 0.8, look: side * 0.8, nod: 0.5, tilt: side * 0.4, flush: 0.45, duration: 0.25, ease: 'sine.out' }, 0)
+        .to(this.pose, { tilt: -side * 0.35, duration: end * 0.4, ease: 'sine.inOut' }, end * 0.5);
+    } else if (mood === 'ask') {
+      line
+        .to(this.pose, { brow: 1, nod: -0.7, look: side * 0.7, duration: 0.3, ease: 'sine.out' }, 0)
+        .to(this.pose, { tilt: side * 1.1, nod: -1, duration: 0.3, ease: 'sine.inOut' }, end - 0.35);
+    } else if (mood === 'boast') {
+      line.to(this.pose, { brow: 0.7, grin: 0.7, nod: -0.7, look: 0.4, duration: 0.25, ease: 'sine.out' }, 0);
+      // He nods to his own words and finishes with a bump of the belly.
+      for (let at = 0.3; at < end - 0.2; at += 0.36) line.to(this.pose, { nod: 0.4, duration: 0.16 }, at).to(this.pose, { nod: -0.6, duration: 0.18 }, at + 0.17);
+      line.call(() => void (this.squat.speed -= 260), undefined, end);
+    } else {
+      line.to(this.pose, { brow: 1.3, wide: 1, nod: -1.1, tilt: -0.5, squat: -14, duration: 0.18, ease: 'power2.out' }, 0);
+    }
+    this.pronounce(line, phrase);
+    line
+      .to(this.pose, { mouth: mood === 'grumble' ? -0.9 : 0, duration: 0.12 }, end)
+      .to(this.pose, { ...CALM, duration: 0.45, ease: 'sine.inOut' }, end + 0.35)
+      .call(() => void (this.talking = false), undefined, end + 0.35);
+    this.talking = true;
+    this.onTalk?.(chosen);
+  }
+
+  private pronounce(line: gsap.core.Timeline, { syllables }: Phrase) {
+    for (const { at, length, open, onset } of syllables) {
+      // The lips meet before some of the syllables.
+      if (onset === 'hum' || onset === 'stop') line.to(this.pose, { mouth: -0.45, duration: 0.03 }, at);
+      line.to(this.pose, { mouth: open * 0.85, duration: 0.05 }, at + 0.035).to(this.pose, { mouth: open * 0.4, duration: length * 0.4 }, at + length * 0.6);
+    }
+  }
+
+  /** Nothing in his hands yet, and nobody plays. */
+  private yawn() {
+    this.begin()
+      .to(this.pose, { act: 1, mouth: 0.4, brow: 0.8, nod: -0.5, duration: 0.5, ease: 'sine.in' }, 0)
+      .to(this.pose, { mouth: 1.1, eyes: 1, nod: -1.2, tilt: -0.6, squat: -16, duration: 0.6, ease: 'sine.inOut' }, 0.45)
+      .to(this.pose, { mouth: -0.6, nod: 0.5, tilt: 0.2, squat: 10, duration: 0.45, ease: 'sine.inOut' }, 1.9)
+      .to(this.pose, { ...CALM, duration: 0.5, ease: 'sine.inOut' }, 2.6);
   }
 
   private pump(line: gsap.core.Timeline, at: number, depth: number) {
@@ -334,10 +413,16 @@ export class Wrestler {
   /** Drops what he was doing and starts something new from the pose he is in. */
   private begin() {
     this.stopGesture();
+    this.mind = null;
+    this.talkIn = rand(...QUIET);
     return (this.gesture = gsap.timeline({ defaults: { overwrite: 'auto' } }));
   }
 
   private stopGesture() {
+    if (this.talking) {
+      this.talking = false;
+      this.onTalk?.(null);
+    }
     this.gesture?.kill();
     this.gesture = null;
     gsap.killTweensOf(this.pose);
@@ -372,17 +457,23 @@ export class Wrestler {
     this.blinkIn -= dt;
     if (this.blinkIn <= 0) {
       this.blinkIn = Math.random() < 0.2 ? 0.28 : rand(1.8, 4.6);
-      if (!pose.eyes) gsap.timeline().to(pose, { eyes: 1, duration: 0.07 }).to(pose, { eyes: 0, duration: 0.11 }, 0.1);
+      if (!pose.eyes && !pose.wide) gsap.timeline().to(pose, { eyes: 1, duration: 0.07 }).to(pose, { eyes: 0, duration: 0.11 }, 0.1);
     }
     this.breathe(dt);
     this.drip(dt);
     if (this.gesture && !this.gesture.isActive()) this.gesture = null;
     if (!this.gesture) this.gestureIn -= dt;
+    this.talkIn -= dt;
+    if (!this.gesture && this.talkIn <= 0 && !this.strict) {
+      const roll = Math.random();
+      this.say(this.mind ?? (roll < 0.35 + 0.4 * this.load ? 'grumble' : roll < 0.8 ? 'ask' : 'boast'));
+    }
     if (this.gestureIn <= 0) {
       this.gestureIn = rand(2.5, 5.5);
       const side = Math.random() < 0.5 ? -1 : 1;
       const roll = Math.random();
       if (this.strict) this.stomp(side);
+      else if (roll < 0.12 && this.load < 0.05) this.yawn();
       else if (roll < 0.4) this.glance(side);
       else if (roll < 0.75) this.stomp(side);
       else this.pump((this.gesture = gsap.timeline()), 0, 44);
@@ -466,7 +557,7 @@ export class Wrestler {
       let { x, y } = p;
       if (p.face) {
         y += p.open * open + p.shut * shut + p.frown * frown + p.brow * on * pose.brow + p.worry * worry;
-        y += (p.eyeLine - p.y) * p.eye * pose.eyes * 0.84;
+        y += (p.eyeLine - p.y) * p.eye * (0.84 * pose.eyes - 0.3 * pose.wide);
         x += (p.x - 737) * p.mouth * pose.grin * 0.12;
         y += (p.y - 306) * p.mouth * pose.grin * 0.16;
         // The features slide over the head, which reads as a turn.
