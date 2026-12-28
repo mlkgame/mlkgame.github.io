@@ -87,6 +87,9 @@ export class Wrestler {
   /** A foot has hit the podium; -1 for the left of the picture, 1 for the right. */
   onStomp?: (side: number) => void;
 
+  /** Somebody is asleep on duty: the next thing he does is stamp. */
+  strict = false;
+
   private puppet: Puppet<Point>;
   private scale: number;
 
@@ -253,7 +256,8 @@ export class Wrestler {
       this.gestureIn = rand(2.5, 5.5);
       const side = Math.random() < 0.5 ? -1 : 1;
       const roll = Math.random();
-      if (roll < 0.4) this.glance(side);
+      if (this.strict) this.stomp(side);
+      else if (roll < 0.4) this.glance(side);
       else if (roll < 0.75) this.stomp(side);
       else this.pump((this.gesture = gsap.timeline()), 0, 44);
     }

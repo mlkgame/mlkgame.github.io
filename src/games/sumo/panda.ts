@@ -8,6 +8,9 @@ const NECK = { x: 105, y: 114 };
 /** The lids close on this line. */
 const EYES = 76;
 
+/** Seconds he can stay awake before he falls asleep again. */
+const AWAKE = 10;
+
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
 
 /** How much each part of the body moves one point of the mesh. */
@@ -63,6 +66,8 @@ export class Panda {
   private time = rand(0, 10);
   private blinkIn = 1.2;
   private gestureIn = 4;
+  private sleeping = false;
+  private sleepIn = AWAKE;
   private gesture: gsap.core.Timeline | null = null;
 
   constructor(texture: Texture, width: number) {
@@ -129,18 +134,36 @@ export class Panda {
       .to(this.pose, { look: 0, nod: 0, tilt: 0, lean: 0, duration: 0.55, ease: 'sine.inOut' }, rand(1.3, 2.4));
   }
 
-  /** Dozes off on duty and wakes with a start. */
-  private doze() {
+  /** Falls asleep on duty, his head sinking with every breath, until something wakes him. */
+  private sleep() {
     this.begin()
-      .to(this.pose, { eyes: 1, nod: 1.6, tilt: 0.7, squat: 4, duration: 1.5, ease: 'sine.in' })
-      .to(this.pose, { eyes: 0, wide: 0.7, nod: -0.7, tilt: 0, squat: -2, duration: 0.12, ease: 'power2.out' }, 2.1)
-      .to(this.pose, { look: -1, duration: 0.16 }, 2.45)
-      .to(this.pose, { look: 1, duration: 0.24 }, 2.8)
-      .to(this.pose, { look: 0, nod: 0, wide: 0, squat: 0, duration: 0.4, ease: 'sine.inOut' }, 3.2);
+      .to(this.pose, { eyes: 1, nod: 1.6, tilt: 0.7, squat: 4, duration: 1.2, ease: 'sine.in' })
+      .to(this.pose, { nod: 2.3, tilt: 1.05, squat: 6, duration: 1.25, ease: 'sine.inOut', repeat: -1, yoyo: true });
+    this.sleeping = true;
+  }
+
+  get asleep() {
+    return this.sleeping && this.pose.eyes > 0.95;
+  }
+
+  /** The wrestler has stamped: if he was asleep, he jumps up and looks around for the enemy. */
+  jolt() {
+    if (!this.asleep) return;
+    this.begin()
+      .to(this.pose, { eyes: 0, wide: 1, nod: -0.8, tilt: 0, squat: 0, duration: 0.06, ease: 'power2.out' }, 0)
+      .to(this.pose, { hop: 15, duration: 0.15, ease: 'power2.out' }, 0)
+      .to(this.pose, { hop: 0, duration: 0.15, ease: 'power2.in' }, 0.15)
+      .call(() => void (this.squat.speed += 120), undefined, 0.3)
+      .to(this.pose, { look: -1, duration: 0.12 }, 0.42)
+      .to(this.pose, { look: 1, duration: 0.2 }, 0.85)
+      .to(this.pose, { look: -0.6, duration: 0.2 }, 1.3)
+      .to(this.pose, { look: 0, nod: 0, wide: 0, duration: 0.4, ease: 'sine.inOut' }, 1.75);
   }
 
   /** Drops what he was doing and starts something new from the pose he is in. */
   private begin() {
+    if (this.sleeping) this.sleepIn = AWAKE;
+    this.sleeping = false;
     this.gesture?.kill();
     gsap.killTweensOf(this.pose);
     gsap.to(this.pose, { squat: 0, lean: 0, tilt: 0, look: 0, nod: 0, eyes: 0, wide: 0, hop: 0, duration: 0.15, overwrite: false });
@@ -185,10 +208,9 @@ export class Panda {
     }
     if (this.gesture && !this.gesture.isActive()) this.gesture = null;
     if (!this.gesture) this.gestureIn -= dt;
-    if (this.gestureIn <= 0) {
-      if (Math.random() < 0.72) this.glance();
-      else this.doze();
-    }
+    this.sleepIn -= dt;
+    if (!this.gesture && this.sleepIn <= 0) this.sleep();
+    else if (this.gestureIn <= 0) this.glance();
     this.bend();
   }
 

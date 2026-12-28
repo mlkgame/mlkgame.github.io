@@ -270,6 +270,7 @@ export class SumoScene {
     this.wrestler.onStomp = (side) => {
       this.dust(centerX + side * 165, SCENE.feetY, 0.5);
       this.onSound?.('stomp', 0);
+      this.panda.jolt();
     };
     this.tower.addChild(this.wrestler.view);
     this.standWrestler();
@@ -409,6 +410,7 @@ export class SumoScene {
       this.wrestler.rest();
       this.panda.rest();
     } else {
+      this.wrestler.strict = this.panda.asleep;
       this.wrestler.update(dt, this.wind(0), this.houses.length);
       this.panda.update(dt, this.wind(SCENE.panda.x * 0.002));
     }
