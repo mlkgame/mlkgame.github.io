@@ -28,6 +28,8 @@ const middle = (rise: number) => 470 - rise;
  */
 export class Sky {
   readonly back = new Container();
+  /** Clouds the blizzard drives past, behind the tower. */
+  readonly wind = new Container();
   /** Blowing snow in front of the tower. */
   readonly veil = new Container();
   /** How strong each spell is at the moment, from 0 to 1. */
@@ -57,12 +59,7 @@ export class Sky {
     );
     air.setSize(width * 3, BOTTOM - TOP);
 
-    // Mirrored on both sides for frames wider than the painting.
-    for (const side of [-1, 0, 1]) {
-      const clouds = this.back.addChild(new Sprite({ texture: painting, x: side ? (side + 1) * width : 0, y: SKY.top }));
-      clouds.setSize(width, SKY.bottom - SKY.top);
-      if (side) clouds.scale.x *= -1;
-    }
+    this.back.addChild(new Sprite({ texture: painting, y: SKY.top })).setSize(width, SKY.bottom - SKY.top);
 
     for (const [x, rise, size, tint, alpha] of [
       [500, 5700, 11, 0x6a35c8, 0.3], [1750, 6000, 13, 0x2453c9, 0.3], [900, 6500, 14, 0xb03a9a, 0.22], [1900, 7000, 12, 0x1f8f9e, 0.22], [500, 7500, 13, 0x5a35c8, 0.28],
@@ -83,21 +80,24 @@ export class Sky {
     }
     for (let i = 0; i < 9; i++) {
       const near = i < 4;
-      const sprite = (near ? this.veil : this.back).addChild(new Sprite({ texture: spot, anchor: 0.5, tint: 0xc9d8f0 }));
+      const sprite = (near ? this.veil : this.wind).addChild(new Sprite({ texture: spot, anchor: 0.5, tint: 0xc9d8f0 }));
       const size = rand(8, 13);
       sprite.scale.set(size, size * rand(0.2, 0.34));
       this.clouds.push({ sprite, speed: near ? rand(420, 640) : rand(150, 300), x: Math.random(), y: rand(0.05, 0.95), near });
     }
   }
 
-  /** `rise` is how far the camera has gone up; `flow` is 0 while the animation is off. */
-  update(rise: number, view: View, flow: number, time: number, back: Particles, front: Particles) {
+  /** `climb` is how far the camera has gone up, `zoom` how much the painting is enlarged around the wrestler's feet; `flow` is 0 while the animation is off. */
+  update(climb: number, zoom: number, view: View, flow: number, time: number, back: Particles, front: Particles) {
+    // The place in the painting that is in the middle of the view: a larger one takes longer to climb.
+    const base = SCENE.feetY - middle(0);
+    const rise = (climb + base) / zoom - base;
     this.snow = spell(TIERS.snow, rise);
     this.storm = spell(TIERS.storm, rise);
     this.space = spell(TIERS.space, rise);
     this.height = ramp(TIERS.snow[0], TIERS.snow[1], rise);
 
-    this.veil.visible = this.storm > 0;
+    this.veil.visible = this.wind.visible = this.storm > 0;
     for (const cloud of this.clouds) {
       const { sprite, speed, near } = cloud;
       const reach = view.width + 1800;

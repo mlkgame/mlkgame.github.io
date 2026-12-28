@@ -33,6 +33,8 @@ describe('art', () => {
         }
       }
     }
+    // Whatever is dropped well enough stays exactly where it was let go.
+    for (const x of [-100, 0, 60]) expect(restingPlace(x, 0).x).toBe(x);
     expect(restingPlace(60, 0, () => 0.5).tilt).toBeGreaterThan(0);
   });
 

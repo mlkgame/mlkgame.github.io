@@ -241,7 +241,6 @@
   top: calc(50% + 0.5px);
   height: 289px;
   translate: 0 -50%;
-  transition: opacity 0.2s;
 }
 
 .rail {
@@ -766,8 +765,24 @@
 }
 
 @media (max-width: 860px) {
+  .ladder {
+    scale: 0.6;
+    transform-origin: 0 50%;
+    transition: translate 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  /* It leaves over the edge of the frame, numbers and all. */
   .sign-up .ladder {
-    opacity: 0;
+    translate: -130px -50%;
+  }
+
+  /* Fingers stay the same size. */
+  .rail button::after {
+    inset: -16px -20px -10px;
+  }
+
+  .rail button:last-child::after {
+    inset: -10px -20px -16px;
   }
 
   /* The game takes nearly the whole width, and the menu above lines up with it. */
@@ -923,9 +938,17 @@
 }
 
 @media (max-width: 520px) {
-  .wins,
-  .feed > span:not(.online) {
-    display: none;
+  /* The wins go under the first line. */
+  .feed {
+    flex-wrap: wrap;
+    align-content: flex-start;
+    gap: 6px 8px;
+    height: auto;
+    margin: 2px 0 0;
+  }
+
+  .wins {
+    flex: 1 0 100%;
   }
 }
 

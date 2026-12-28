@@ -19,15 +19,6 @@ export const softSpot = () =>
     c.fillRect(0, 0, 128, 128);
   });
 
-export const verticalFade = (top: string, bottom: string) =>
-  draw(4, 256, (c) => {
-    const g = c.createLinearGradient(0, 0, 0, 256);
-    g.addColorStop(0, top);
-    g.addColorStop(1, bottom);
-    c.fillStyle = g;
-    c.fillRect(0, 0, 4, 256);
-  });
-
 /** Placeholder maple leaf until the painted ones arrive. */
 export const leaf = () =>
   draw(48, 48, (c) => {

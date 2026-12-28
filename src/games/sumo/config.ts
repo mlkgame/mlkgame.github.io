@@ -8,7 +8,7 @@ export const DIFFICULTIES: Difficulty[] = [
 ];
 
 /** The golden house: rare, and it doubles the multiplier if it lands. */
-export const BONUS: Bonus = { chance: 0.02, times: 2 };
+export const BONUS: Bonus = { chance: 0.003, times: 2 };
 
 /** Cents. */
 export const BET = { min: 1000, max: 100_000, step: 1000, start: 1000 };
@@ -130,15 +130,16 @@ export function nextHouse(golden: boolean, last: string, random = Math.random): 
   return choice[Math.floor(random() * choice.length)]!;
 }
 
-/** Houses never stand quite true: at most this far off the middle, and this much out of level (in radians). */
-export const CROOKED = { x: 46, tilt: 0.055 };
+/** Houses stand where they were dropped: at most this far off the middle, and this much out of level (in radians). */
+export const CROOKED = { x: 110, tilt: 0.055 };
+/** And at most this far to the side of the one below. */
+export const OVERHANG = 200;
 
-/** Where a house let go at `x` comes to rest on one that stands at `below`. It leans to the side that sticks out. */
+/** Where a house let go at `x` comes down on one that stands at `below`, and stays. It leans to the side that sticks out. */
 export function restingPlace(x: number, below: number, random = Math.random) {
-  const within = (limit: number, v: number) => Math.max(-limit, Math.min(limit, v));
-  const either = () => random() * 2 - 1;
-  const rest = within(CROOKED.x, x * 0.55 + 16 * either());
-  return { x: rest, tilt: within(CROOKED.tilt, (rest - below) * 0.0005 + 0.038 * either()) };
+  const within = (from: number, to: number, v: number) => Math.max(from, Math.min(to, v));
+  const rest = within(Math.max(-CROOKED.x, below - OVERHANG), Math.min(CROOKED.x, below + OVERHANG), x);
+  return { x: rest, tilt: within(-CROOKED.tilt, CROOKED.tilt, (rest - below) * 0.0002 + 0.024 * (random() * 2 - 1)) };
 }
 
 /**

@@ -72,10 +72,10 @@ async function go() {
   hud.lock(true);
   // The golden house and the last floor have their own show.
   const plain = drop.landed && !drop.golden && drop.step < round.difficulty.steps;
-  const close = plain && (drop.step === closeAt || (drop.step > 1 && Math.random() < calm * CLOSE_CALL));
-  if (plain) calm = close ? 0 : calm + 1;
+  const wanted = plain && (drop.step === closeAt || (drop.step > 1 && Math.random() < calm * CLOSE_CALL));
   // With animation off a drop takes no time: the pause keeps a double click from being two drops.
-  await Promise.all([scene.drop(drop, close), pause(300)]);
+  const [close] = await Promise.all([scene.drop(drop, wanted), pause(300)]);
+  if (plain) calm = close ? 0 : calm + 1;
   const reached = round.multipliers[drop.step - 1]!;
   const boosted = round.boost > 1;
   const result = round.settle();
