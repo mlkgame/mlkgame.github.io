@@ -68,7 +68,7 @@ export class Hud {
         <h2>How to play</h2>
         <ol>
           <li>Choose your bet and difficulty.</li>
-          <li>Press GO. The crane drops a house: the first into the wrestler's hands, the rest on top.</li>
+          <li>Press GO. The crane drops a house on the tower.</li>
           <li>Every house that lands raises the multiplier.</li>
           <li>Now and then a <strong>golden house</strong> hangs on the crane: if it lands, the multiplier doubles.</li>
           <li>Press Cash out between drops to win your bet times the multiplier.</li>

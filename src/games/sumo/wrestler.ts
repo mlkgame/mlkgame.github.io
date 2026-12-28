@@ -173,7 +173,7 @@ export class Wrestler {
       .to(this.pose, { squat: 0, nod: 0, eyes: 0, grin: 0, duration: 0.5, ease: 'sine.inOut' }, 1.25);
   }
 
-  /** The prize: he pumps his hands up twice. */
+  /** The prize: he pumps the house up twice. */
   cheer() {
     this.stopGesture();
     this.gesture = gsap.timeline().to(this.pose, { grin: 1, duration: 0.2 }, 0);

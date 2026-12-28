@@ -20,10 +20,14 @@ export const SCENE = {
   width: 2292,
   height: 1299,
   centerX: 1163,
-  /** The wrestler's palms: the first house lands here. */
-  towerY: 662,
+  /** Ridge of the house the wrestler holds: the first dropped one lands here. */
+  towerY: 375,
+  /** The wrestler's palms, and the floor of the house on them. */
+  handsY: 662,
   /** The wrestler's soles. */
   feetY: 901,
+  /** Where the podium meets the yard. */
+  podiumY: 973,
   /** Top left corner and width of sumo.png. */
   sumo: { x: 962, y: 603.4, width: 399 },
   /** Top left corner and width of panda.png, and where his feet touch the ledge. */
@@ -96,6 +100,8 @@ export interface HouseArt {
 export const HOUSE_WIDTH = 510;
 /** The roof of the house below hides this much of the next one: 70 of 500 in the Figma columns. */
 export const OVERLAP = 71;
+/** The house in the wrestler's hands. The first dropped one stands on its roof: SCENE.towerY is its height less OVERLAP above SCENE.handsY. */
+export const OWN_HOUSE = 'castle';
 /** Share of the drops that bring one of the rare houses. They only look different. */
 export const RARE = 0.3;
 

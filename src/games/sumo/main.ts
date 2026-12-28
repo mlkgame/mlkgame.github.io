@@ -91,7 +91,7 @@ async function cashOut() {
 async function end(step: number, payout: number) {
   hud.render();
   // The scene shows the outcome in big letters; this is for screen readers.
-  hud.tell(payout > 0 ? `You won $${money(payout)}` : step > 1 ? 'The tower fell' : 'The house fell');
+  hud.tell(payout > 0 ? `You won $${money(payout)}` : 'The tower fell');
   if (payout > 0) {
     sound.play('win', { echo: 0.3 });
     await Promise.all([scene.celebrate(step, `$${money(payout)}`), pause(1300)]);

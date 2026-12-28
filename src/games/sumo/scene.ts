@@ -5,7 +5,7 @@ import { Pendulum } from '../../engine/pendulum';
 import type { Drop } from '../../engine/round';
 import { leaf, shard, softSpot, twinkle, verticalFade } from '../../engine/textures';
 import { Banner, BLUE, GOLD, GREEN, RED } from './banner';
-import { CROOKED, type HouseArt, LAYERS, nextHouse, OVERLAP, restingPlace, SCENE } from './config';
+import { CROOKED, HOUSES, type HouseArt, LAYERS, nextHouse, OVERLAP, OWN_HOUSE, restingPlace, SCENE } from './config';
 import { GoldenLight } from './golden';
 import { type Hanging, PaintedHouse } from './house';
 import { Panda } from './panda';
@@ -15,15 +15,15 @@ import { Wrestler } from './wrestler';
 const NIGHT = '#15172f';
 /** Bottom of a hanging house of HOUSE_HEIGHT above the spot where it will land. The hook holds them all by the roof, so taller ones reach lower. */
 const HANG = 165;
+/** Once the tower has begun, the crane waits this much higher above it. */
+const HIGHER = 0.3 * HANG;
 const HOUSE_HEIGHT = 290;
 /** Room for the ropes above the hanging house. */
 const HEADROOM = 95;
-/** From the landing spot to the top of the view. */
+/** From the first landing spot to the top of the view. */
 const ABOVE = HANG + HOUSE_HEIGHT + HEADROOM;
-/** Lowest thing in view while the tower is short: the edge of the podium. */
-const GROUND = SCENE.feetY + 40;
-/** Height of the view above the controls: the wrestler, most of a house on his hands, and the next one on the crane. */
-const SPAN = GROUND - SCENE.towerY + 219 + ABOVE;
+/** What stands right above the controls before the first drop: the whole podium with some of the yard, or on phones just its edge. */
+const GROUND = { wide: SCENE.podiumY + 27, phone: SCENE.feetY + 40 };
 /** Announcements stand this far below the landing spot. */
 const SIGN = 60;
 /** Colours of the sparks. */
@@ -43,7 +43,7 @@ const HOOK = CABLE - HOUSE_HEIGHT - 78;
 /** Top of the house below the hook. */
 const ROOF = 78;
 /** The crane swings this far to each side, in radians, once every PERIOD seconds. */
-const SWING = 0.0975;
+const SWING = 0.127;
 const PERIOD = 2.7;
 
 interface Lantern {
@@ -237,6 +237,8 @@ export class SumoScene {
     for (const l of SCENE.lanterns) this.addLight(l.x, l.y, 2.6 * l.size, 0.35, 0xffc266);
 
     this.tower.position.set(centerX, towerY);
+    // The house in the wrestler's hands covers the bottom edge of the first dropped one.
+    this.tower.addChild(this.makeHouse(HOUSES.find((h) => h.name === OWN_HOUSE)!).house).y = SCENE.handsY - towerY;
     this.wrestler = new Wrestler(this.art('sumo')!, SCENE.sumo.width);
     this.wrestler.view.x = SCENE.sumo.x - centerX;
     this.wrestler.onStomp = (side) => {
@@ -339,7 +341,8 @@ export class SumoScene {
 
   private layout() {
     const { width, height } = this.app.screen;
-    this.viewScale = (height - this.controls()) / SPAN;
+    const ground = matchMedia('(max-width: 860px)').matches ? GROUND.phone : GROUND.wide;
+    this.viewScale = (height - this.controls()) / (ground - SCENE.towerY + ABOVE);
     this.world.scale.set(this.viewScale);
     this.flash.scale.set(width, height);
     for (const banner of [this.prize, this.fallen]) {
@@ -446,25 +449,28 @@ export class SumoScene {
     return SCENE.towerY - levels[Math.min(step, levels.length) - 1]!;
   }
 
-  /** Camera height that leaves room for the crane and the house hanging above floor `step`, but never goes below the ground. */
+  /** Camera height that leaves room for the crane and the house hanging above floor `step`. */
   private cameraFor(step: number) {
     const seen = this.app.screen.height / this.viewScale;
-    const ground = SCENE.height - GROUND - (seen - SPAN);
-    return Math.max(ground, ABOVE - this.floorY(step) + SCENE.height - seen);
+    return ABOVE + this.higher(step) - this.floorY(step) + SCENE.height - seen;
   }
 
   private craneFor(step: number) {
-    return this.floorY(step) - HANG - CABLE;
+    return this.floorY(step) - HANG - this.higher(step) - CABLE;
   }
 
-  /** The tower bends like a reed: the first house stays on the palms, the top moves most, but never far enough to miss the next house. */
+  private higher(step: number) {
+    return step > 1 ? HIGHER : 0;
+  }
+
+  /** The tower bends like a reed: the top moves most, but never far enough to miss the next house. */
   private swayTower(dt: number) {
     const { houses, time } = this;
     this.tall += (houses.length - this.tall) * Math.min(1, dt * 5);
     const tall = Math.max(1, this.tall);
     const bend = (this.still ? 0 : 1) * (this.sway.lean + Math.min(20, 1.6 * tall) * (Math.sin(time * 1.3) + this.sway.impulse * 0.7 * Math.sin(time * 11)));
     houses.forEach(({ view, x, tilt }, i) => {
-      const part = Math.min(1.2, i / Math.max(1, tall - 1));
+      const part = Math.min(1.2, (i + 1) / tall);
       view.x = x + bend * part * part;
       view.rotation = tilt + (2 * bend * part) / (tall * SCENE.floor);
     });
@@ -601,8 +607,7 @@ export class SumoScene {
 
   private async land({ house, light }: Floor, step: number, x: number, goldenNext: boolean, close: boolean) {
     const y = -this.levels[step - 1]!;
-    // He catches the first one in the middle, and level.
-    const rest = step === 1 ? { x: 0, tilt: 0 } : restingPlace(x, this.houses.at(-1)?.x ?? 0);
+    const rest = restingPlace(x, this.houses.at(-1)?.x ?? 0);
     let touch = rest.tilt;
     if (close && !this.still) {
       const side = Math.sign(x) || 1;
@@ -611,7 +616,7 @@ export class SumoScene {
       await this.teeter(house, y, side, rest);
     } else {
       // One corner touches first.
-      touch += (Math.sign(rest.tilt || x) || 1) * 0.045;
+      touch += (Math.sign(rest.tilt) || 1) * 0.045;
       await gsap.timeline()
         .to(house, { y, duration: 0.34, ease: 'power2.in' }, 0)
         .to(house, { x: rest.x, rotation: touch, duration: 0.34, ease: 'sine.in' }, 0);
@@ -723,7 +728,6 @@ export class SumoScene {
     falling.forEach((h) => this.tower.addChild(h));
     this.reload(step, 0.5);
     this.debris(SCENE.centerX + side * 130, SCENE.towerY + top);
-    this.fallen.write('FELL', step > 1 ? 'THE TOWER' : 'THE HOUSE');
     this.verdict(this.fallen, 0xff2412, 0.72, REDS);
     this.impact(SCENE.centerX + side * 120, SCENE.towerY + top, 2.2);
 

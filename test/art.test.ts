@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import { describe, expect, it } from 'vitest';
-import { CROOKED, HOUSE_WIDTH, HOUSES, LAYERS, nextHouse, OVERLAP, restingPlace } from '../src/games/sumo/config';
+import { CROOKED, HOUSE_WIDTH, HOUSES, LAYERS, nextHouse, OVERLAP, OWN_HOUSE, restingPlace, SCENE } from '../src/games/sumo/config';
 
 /** The game finds pictures by their file names alone, whatever folder they are in. */
 const files = Object.keys(import.meta.glob('../art/**/*.png'));
@@ -40,6 +40,11 @@ describe('art', () => {
     const houses = files.filter((f) => f.includes('/houses/')).map(nameOf);
     expect(houses.sort()).toEqual(HOUSES.map((h) => `house_${h.name}`).sort());
     expect(houses.filter((n) => LAYERS.some((l) => l.name === n))).toEqual([]);
+  });
+
+  it('stands the first dropped house on the roof of the one in the hands', () => {
+    const own = HOUSES.find((h) => h.name === OWN_HOUSE)!;
+    expect(SCENE.handsY - SCENE.towerY).toBe(own.height - OVERLAP);
   });
 
   it('has a picture for every lantern, and hangs them within the house', () => {
